@@ -1,0 +1,17 @@
+{
+  "_comment": "Copy to scripts/signing.json and keep one of azure, certificate or pfx. url is optional: a page about the app, shown in the signature details. No passwords go in this file. See scripts/sign-windows.ps1.",
+  "azure": {
+    "endpoint": "https://eus.codesigning.azure.net",
+    "account": "your-artifact-signing-account",
+    "profile": "your-certificate-profile"
+  },
+  "certificate": {
+    "sha1": "0123456789ABCDEF0123456789ABCDEF01234567",
+    "timestampUrl": "http://timestamp.digicert.com"
+  },
+  "pfx": {
+    "path": "C:\\path\\to\\test-certificate.pfx",
+    "passwordEnv": "PW_SIGN_PFX_PASSWORD"
+  },
+  "url": ""
+}

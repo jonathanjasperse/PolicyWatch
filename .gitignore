@@ -1,0 +1,29 @@
+# Installers and app builds
+/dist/
+/build/bin/
+
+# Local model files (1.3 GB; the build script and workflow fetch them)
+/models/*.gguf
+/models/*.part
+
+# Frontend
+/frontend/node_modules/
+/frontend/dist/
+/frontend/package.json.md5
+
+# Go test and profile output
+*.test
+*.test.exe
+*.out
+*.prof
+
+# Editors and OS
+.DS_Store
+Thumbs.db
+.idea/
+
+# Code signing settings (machine-specific; see scripts/signing.example.json)
+/scripts/signing.json
+
+# NSIS build scratch
+/build/windows/installer/tmp/

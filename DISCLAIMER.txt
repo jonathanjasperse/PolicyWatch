@@ -1,0 +1,53 @@
+POLICY WATCH - IMPORTANT NOTICE
+
+Please read this notice before using Policy Watch.
+
+1. Not legal advice
+   Policy Watch is an information tool. Nothing in it is legal advice,
+   and using it does not create an attorney-client relationship. For
+   advice about your situation, consult a licensed attorney.
+
+2. Summaries and answers can be wrong
+   Summaries, answers and draft letters are written by a language model
+   running on your computer. Language models can misread documents, leave
+   out important details or state things that are not true. Always check
+   the official text, which the app links to, before relying on anything
+   it tells you.
+
+3. Information may be incomplete or out of date
+   Policy Watch collects documents from public government sources. Those
+   sources may be delayed, incomplete, changed or unavailable, and the app
+   may miss documents or show versions that have since been amended,
+   withdrawn or superseded. Contact details for representatives come from
+   public sources and may be out of date.
+
+4. No government affiliation
+   Policy Watch is made by The Digital Commons Project, a nonprofit. It is
+   not affiliated with, endorsed by or operated by the United States
+   government, any state government or any government agency. Names and
+   documents of government bodies appear only to identify their source.
+
+5. Your messages are your own
+   When you contact a representative, the message is sent from your own
+   email account or email program, in your name. You are responsible for
+   what you send. Review every draft before sending it.
+
+6. Your data
+   The language model runs on your computer. Your questions, saved
+   policies and settings are stored on your computer and are not sent to
+   The Digital Commons Project. The app connects only to:
+   - the public government sources you enable, and public lists of
+     elected officials;
+   - the U.S. Census Bureau's geocoder and map service, which receive
+     the address you enter, and its location on the map, when you look
+     up your representatives;
+   - Open States, for your state's list of legislators (your address is
+     not sent), and for state bills if you add an Open States API key;
+   - Hugging Face, if the app needs to download its language model; and
+   - your email program or email server, when you send a message.
+   Each of these services has its own terms and privacy practices.
+
+7. No warranty
+   Policy Watch is provided "AS IS", without warranties or conditions of
+   any kind, and with the limitations of liability set out in sections 7
+   and 8 of the Apache License, Version 2.0, in the LICENSE file.

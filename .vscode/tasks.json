@@ -1,0 +1,64 @@
+{
+  // Ctrl+Shift+B runs the default build task: the Windows installer in .\dist.
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Build Windows installer (dist)",
+      "detail": "scripts/build-windows.ps1: app + local model -> dist\\PolicyWatch-<version>-windows-amd64-setup.exe",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}\\scripts\\build-windows.ps1"],
+      "group": { "kind": "build", "isDefault": true },
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": ["$go", "$tsc"]
+    },
+    {
+      "label": "Build signed Windows installer for release (dist)",
+      "detail": "Like the default build, but stops unless code signing is set up (scripts/signing.json)",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}\\scripts\\build-windows.ps1", "-RequireSigning"],
+      "group": "build",
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": ["$go", "$tsc"]
+    },
+    {
+      "label": "Build Windows installer without the model (dist)",
+      "detail": "A small installer; the app downloads the model on first use",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}\\scripts\\build-windows.ps1", "-SkipModel"],
+      "group": "build",
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": ["$go", "$tsc"]
+    },
+    {
+      "label": "Run in development (wails dev)",
+      "detail": "Hot-reloading app window; also served at http://localhost:34115",
+      "type": "shell",
+      "command": "wails dev",
+      "options": {
+        "env": { "WAILS_DEV_ALLOWED_HOSTS": "wails.localhost" }
+      },
+      "isBackground": true,
+      "presentation": { "reveal": "always", "panel": "dedicated" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Build frontend",
+      "type": "shell",
+      "command": "npm run build",
+      "options": { "cwd": "${workspaceFolder}/frontend" },
+      "group": "build",
+      "problemMatcher": ["$tsc"]
+    },
+    {
+      "label": "Test",
+      "detail": "go test ./internal/...",
+      "type": "shell",
+      "command": "go test ./internal/...",
+      "group": { "kind": "test", "isDefault": true },
+      "problemMatcher": ["$go"]
+    }
+  ]
+}
