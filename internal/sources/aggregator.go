@@ -28,7 +28,7 @@ type Info struct {
 func BuiltIn(state string) []Info {
 	st, _ := policy.StateByCode(state)
 	_, hasGov := GovernorFeeds[st.Code]
-	return []Info{
+	list := []Info{
 		{ID: "federalregister", Name: "Federal Register", Level: "federal", Homepage: "https://www.federalregister.gov",
 			Description: "Final rules, proposed rules open for comment, executive orders and proclamations.", Available: true},
 		{ID: "govinfo-bills", Name: "Congressional bills", Level: "federal", Homepage: "https://www.govinfo.gov/app/collection/bills",
@@ -37,7 +37,7 @@ func BuiltIn(state string) []Info {
 			Description: "Bills that became law, as published slip laws.", Available: true},
 		{ID: "fr-state", Name: "Federal actions in " + st.Name, Level: "federal", Homepage: "https://www.federalregister.gov",
 			Description: "Federal Register documents naming " + st.Name + ": air plan approvals, disaster declarations, permits, rules.", Available: st.Code != ""},
-		{ID: "openstates", Name: st.Name + " legislature", Level: "state", Homepage: "https://openstates.org",
+		{ID: "openstates", Name: st.Name + " legislature (Open States)", Level: "state", Homepage: "https://openstates.org",
 			Description: "Bills moving through the " + st.Name + " legislature, via Open States.", NeedsKey: true, Available: st.Code != ""},
 		{ID: "governor", Name: "Governor's newsroom", Level: "state", Homepage: GovernorFeeds[st.Code],
 			Description: governorDescription(st, hasGov), Available: hasGov},
@@ -46,6 +46,14 @@ func BuiltIn(state string) []Info {
 		{ID: "local", Name: "City or town council", Level: "local", Homepage: "https://webapi.legistar.com",
 			Description: "Ordinances, orders and resolutions from your council, where it publishes them through Legistar. Set it up under Representatives.", Available: true},
 	}
+	if st.Code == "MA" {
+		// before the Open States entry, which needs a key
+		ma := Info{ID: "malegislature", Name: "Massachusetts Legislature", Level: "state", Homepage: "https://malegislature.gov",
+			Description: "From the Legislature's own site: new laws with their full text, committee hearings coming up and the bills on them, and bills about your city or town (found from the address under Representatives). No key needed.",
+			Available:   true}
+		list = append(list[:4], append([]Info{ma}, list[4:]...)...)
+	}
+	return list
 }
 
 func governorDescription(st policy.State, ok bool) string {
@@ -76,6 +84,9 @@ type Aggregator struct {
 
 	mu   sync.Mutex
 	last map[string]Progress
+	// maSkip holds the dates of Massachusetts events that are not committee
+	// hearings, so they are not read again.
+	maSkip map[int]time.Time
 }
 
 // NewAggregator creates an aggregator.
@@ -119,6 +130,12 @@ func (a *Aggregator) jobs(s config.Settings) []job {
 		js = append(js, job{"fr-state", "Federal actions in " + st.Name, func(ctx context.Context) ([]*policy.Policy, error) {
 			return a.F.frState(ctx, st)
 		}})
+	}
+	if st.Code == "MA" && on("malegislature") {
+		js = append(js, job{"malegislature", "Massachusetts Legislature", a.maJob()})
+		if place := nonEmpty(s.Place, s.Follow.Locality); place != "" {
+			js = append(js, job{"ma-town", "State bills about " + place, a.maTownJob(place)})
+		}
 	}
 	if st.Code != "" && on("openstates") {
 		key := s.OpenStatesKey
@@ -227,7 +244,7 @@ func (a *Aggregator) run(ctx context.Context, js []job, onProgress func(Progress
 // new on every refresh.
 func (a *Aggregator) keepFirstSeen(items []*policy.Policy) {
 	for _, p := range items {
-		if !strings.HasPrefix(p.Source, "feed:") && p.Source != "governor" {
+		if !strings.HasPrefix(p.Source, "feed:") && p.Source != "governor" && p.Kind != policy.KindHearing {
 			continue
 		}
 		if old, ok := a.Store.Get(p.ID); ok && !old.Published.IsZero() && old.Published.Before(p.Published) {

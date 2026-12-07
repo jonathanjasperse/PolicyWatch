@@ -13,6 +13,12 @@ function Svg({ size = 18, children, ...rest }: P & { children: ReactNode }) {
   );
 }
 
+export const IconSun = (p: P) => (
+  <Svg {...p}><circle cx="10" cy="10" r="3.2" /><path d="M10 2v2.2M10 15.8V18M2 10h2.2M15.8 10H18M4.3 4.3l1.6 1.6M14.1 14.1l1.6 1.6M4.3 15.7l1.6-1.6M14.1 5.9l1.6-1.6" /></Svg>
+);
+export const IconMoon = (p: P) => (
+  <Svg {...p}><path d="M15.5 12.6A6.5 6.5 0 0 1 7.4 4.5 6.5 6.5 0 1 0 15.5 12.6z" /></Svg>
+);
 export const IconFeed = (p: P) => (
   <Svg {...p}><path d="M3 4.5h14M3 10h14M3 15.5h9" /></Svg>
 );

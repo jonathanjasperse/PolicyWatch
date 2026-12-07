@@ -32,6 +32,11 @@ write to the people who represent you.
   town and county. Where the council publishes its legislation through
   Legistar, as Boston's does, you can follow its ordinances and orders and see
   its members. Local news or agenda feeds can be added and marked as local.
+- **Massachusetts Legislature, no key needed.** In Massachusetts the feed reads
+  malegislature.gov directly: new laws with their full text, committee
+  hearings coming up and the bills on their agendas, and the bills the
+  Legislature has on your city or town (home rule petitions and other local
+  bills), which also show under Local.
 - **Demand change from your representative.** Pick a position, add your own
   words, let the local model draft the letter, then open it in your mail app,
   send it through your own mail server, or paste it into a member's contact
@@ -63,7 +68,7 @@ Everything about the model runs locally. Nothing you ask is sent anywhere.
 | [Open States](https://open.pluralpolicy.com/) API (Plural Policy) | Bills in your state legislature, with sponsors, votes and history; the bills of legislators you follow outside Massachusetts | Yes, free: Sources → Open States walks you through it |
 | [Open States legislator files](https://open.pluralpolicy.com/data/) | Your state legislators, their contact details and offices (public domain, CC0) | No |
 | [Open States committee files](https://github.com/openstates/people) | State legislative committees and their members (CC0) | No |
-| [Massachusetts Legislature API](https://malegislature.gov/api) | Massachusetts bills of the legislators you follow, with sponsors, roll-call votes and history; members' leadership roles and State House offices | No |
+| [Massachusetts Legislature API](https://malegislature.gov/api) | New Massachusetts laws (session laws) with their text; committee hearings and their agendas; bills about your city or town; the bills of the legislators you follow, with sponsors, roll-call votes and history; members' leadership roles and State House offices | No |
 | [Legistar](https://webapi.legistar.com/) (Granicus) | Legislation and members of the city and county councils that publish there | No |
 | Governor newsrooms | Announcements and executive orders (California, Texas and Arizona built in) | No |
 | [congress-legislators](https://github.com/unitedstates/congress-legislators) | Members of Congress and their contact pages | No |
@@ -88,6 +93,8 @@ starts and every two hours while it is open.
 - To find your city or town council, the app asks Legistar whether a council
   named after your city or town publishes there. Legistar receives the place
   name, never your address.
+- In Massachusetts, malegislature.gov receives the name of your city or town,
+  to list the bills about it, never your address.
 - Email leaves only when you choose: through your own mail app, or through the
   mail server you configure in Settings.
 - There is no account, analytics or telemetry. Settings, saved policies and
@@ -146,9 +153,9 @@ the Wails CLI (v2.17.1) if it is missing.
    **Build Windows installer (dist)**.
 
 The installer is written to
-`dist\PolicyWatch-<version>-windows-amd64-setup.exe` (about 1.2 GB, with the
-model) next to a `.sha256` file. The first build downloads the model into
-`models\` and checks its SHA-256; later builds reuse it.
+`dist\PolicyWatch-<version>-windows-setup.exe` (about 8 MB) next to a
+`.sha256` file. It leaves the model out: the app offers to download it
+(1.3 GB) the first time it is needed.
 
 The same build from a terminal:
 
@@ -156,14 +163,15 @@ The same build from a terminal:
 powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1
 ```
 
-Add `-SkipModel` (or run the task **Build Windows installer without the
-model**) for a small installer; the app then downloads the model the first
-time it needs it.
+Add `-WithModel` (or run the task **Build Windows installer with the
+model**) for a 1.3 GB installer, `...-windows-setup-with-model.exe`, that
+works offline from the first run. That build downloads the model into
+`models\` and checks its SHA-256; later builds reuse it.
 
-The installer puts the app and model in
+The installer puts the app (and the model, in a `-WithModel` build) in
 `Program Files\The Digital Commons Project\Policy Watch`, adds Start menu
 and desktop shortcuts, and installs the WebView2 runtime if Windows lacks it.
-Uninstalling removes the app and model and keeps your settings.
+Uninstalling removes the app and any bundled model and keeps your settings.
 
 ### macOS installer, with GitHub Actions
 

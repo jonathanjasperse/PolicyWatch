@@ -4,7 +4,7 @@ import { api } from '../api';
 import { KIND_ORDER, type Policy } from '../types';
 import { Detail } from './Detail';
 import { IconBookmarkFilled } from '../components/Icons';
-import { ago, cls, kindLabel, shortDate } from '../util';
+import { ago, cls, hearingWhen, kindLabel, shortDate } from '../util';
 import { matchTopics } from '../follow';
 
 export function FeedView({ saved }: { saved: boolean }) {
@@ -138,9 +138,12 @@ export function Card({ p, active, onClick, reasons }: { p: Policy; active: boole
         {p.level === 'state' ? <span className="tag state">{stateName(p.state)}</span>
           : p.level === 'local' ? <span className="tag local">{p.locality || 'Local'}</span>
             : <span className="tag">Federal</span>}
+        {p.level === 'state' && p.locality && <span className="tag local">{p.locality}</span>}
         {p.states && p.states.length > 0 && p.level === 'federal' && <span className="tag">{p.states.join(' ')}</span>}
         {onTopics.map((t) => <span key={t} className="tag topic">{t}</span>)}
-        <span className="date">{shortDate(p.published)}</span>
+        {p.hearingAt
+          ? <span className="date" title="When the hearing meets">{hearingWhen(p.hearingAt)}</span>
+          : <span className="date">{shortDate(p.published)}</span>}
       </div>
       <h3>{p.title}</h3>
       {reasons && reasons.length > 0 && (

@@ -4,7 +4,7 @@
   "tasks": [
     {
       "label": "Build Windows installer (dist)",
-      "detail": "scripts/build-windows.ps1: app + local model -> dist\\PolicyWatch-<version>-windows-amd64-setup.exe",
+      "detail": "scripts/build-windows.ps1: small installer (the app downloads the model on first use) -> dist\\PolicyWatch-<version>-windows-setup.exe",
       "type": "process",
       "command": "powershell.exe",
       "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}\\scripts\\build-windows.ps1"],
@@ -23,11 +23,11 @@
       "problemMatcher": ["$go", "$tsc"]
     },
     {
-      "label": "Build Windows installer without the model (dist)",
-      "detail": "A small installer; the app downloads the model on first use",
+      "label": "Build Windows installer with the model (dist)",
+      "detail": "A 1.3 GB installer that carries the model and works offline from the first run",
       "type": "process",
       "command": "powershell.exe",
-      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}\\scripts\\build-windows.ps1", "-SkipModel"],
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}\\scripts\\build-windows.ps1", "-WithModel"],
       "group": "build",
       "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
       "problemMatcher": ["$go", "$tsc"]

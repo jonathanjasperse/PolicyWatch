@@ -31,7 +31,8 @@ export interface Policy {
   summary?: Summary | null;
   starred: boolean;
   fetchedAt: string;
-  locality?: string; // the city, town or county of a local item
+  locality?: string; // the city, town or county of a local item, or the one a state bill is about
+  hearingAt?: string; // when a hearing meets, local time
   sponsors?: Sponsor[];
   actions?: Action[]; // oldest first
   votes?: Vote[]; // oldest first
@@ -137,6 +138,7 @@ export interface Settings {
   feeds: Feed[];
   smtp: SMTP;
   follow: Follow;
+  place?: string; // the city or town of the address, from the last lookup
   onboardingDone: boolean;
 }
 
@@ -422,6 +424,7 @@ export const KIND_LABELS: Record<string, string> = {
   executive_order: 'Executive action',
   notice: 'Notice',
   press: 'Announcement',
+  hearing: 'Hearing',
 };
 
-export const KIND_ORDER = ['bill', 'law', 'rule', 'proposed_rule', 'executive_order', 'notice', 'press'];
+export const KIND_ORDER = ['bill', 'law', 'hearing', 'rule', 'proposed_rule', 'executive_order', 'notice', 'press'];

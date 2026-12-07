@@ -20,10 +20,12 @@ var icon []byte
 
 func main() {
 	app := NewApp()
-	// Open as big as the screen allows; see window.go.
+	// Open maximised, filling the screen. Width and height (see window.go)
+	// are the size it returns to when the user restores it.
 	width, height, minW, minH := fitSize(screenRoom())
 	err := wails.Run(&options.App{
 		Title:            "Policy Watch",
+		WindowStartState: options.Maximised,
 		Width:            width,
 		Height:           height,
 		MinWidth:         minW,

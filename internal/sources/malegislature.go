@@ -64,6 +64,8 @@ type maBillRef struct {
 	Title          string     `json:"Title"`
 	PrimarySponsor *maPerson  `json:"PrimarySponsor"`
 	Cosponsors     []maPerson `json:"Cosponsors"`
+	// GeneralCourtNumber is given where bills of several courts are listed.
+	GeneralCourtNumber int `json:"GeneralCourtNumber"`
 }
 
 func (r maBillRef) number() string {

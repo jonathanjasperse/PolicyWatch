@@ -124,6 +124,8 @@ func kindLabel(k string) string {
 		return "agency notice"
 	case policy.KindPress:
 		return "government announcement"
+	case policy.KindHearing:
+		return "legislative committee hearing"
 	}
 	return "policy document"
 }
@@ -141,7 +143,9 @@ func header(p *policy.Policy) string {
 	if p.Status != "" {
 		fmt.Fprintf(&b, "Status: %s\n", p.Status)
 	}
-	if !p.Published.IsZero() {
+	if t, err := time.ParseInLocation("2006-01-02T15:04:05", p.HearingAt, time.Local); err == nil {
+		fmt.Fprintf(&b, "Hearing: %s\n", t.Format("Monday, January 2, 2006, 3:04 PM"))
+	} else if !p.Published.IsZero() {
 		fmt.Fprintf(&b, "Date: %s\n", p.Published.Format("January 2, 2006"))
 	}
 	if p.EffectiveOn != "" {
@@ -157,8 +161,16 @@ func header(p *policy.Policy) string {
 }
 
 func levelLabel(p *policy.Policy) string {
-	if p.Level == "state" {
+	switch {
+	case p.Level == "state" && p.Locality != "":
+		return policy.StateName(p.State) + ", about " + p.Locality
+	case p.Level == "state":
 		return policy.StateName(p.State)
+	case p.Level == "local":
+		if p.Locality != "" && p.State != "" {
+			return p.Locality + ", " + policy.StateName(p.State)
+		}
+		return "local government"
 	}
 	return "federal"
 }

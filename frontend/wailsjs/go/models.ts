@@ -255,6 +255,7 @@ export namespace config {
 	    address: string;
 	    district: string;
 	    openStatesKey: string;
+	    place?: string;
 	    modelPath: string;
 	    threads: number;
 	    decodeThreads: number;
@@ -266,6 +267,7 @@ export namespace config {
 	    smtp: SMTP;
 	    follow: Follow;
 	    onboardingDone: boolean;
+	    modelDownloadPaused?: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new Settings(source);
@@ -279,6 +281,7 @@ export namespace config {
 	        this.address = source["address"];
 	        this.district = source["district"];
 	        this.openStatesKey = source["openStatesKey"];
+	        this.place = source["place"];
 	        this.modelPath = source["modelPath"];
 	        this.threads = source["threads"];
 	        this.decodeThreads = source["decodeThreads"];
@@ -290,6 +293,7 @@ export namespace config {
 	        this.smtp = this.convertValues(source["smtp"], SMTP);
 	        this.follow = this.convertValues(source["follow"], Follow);
 	        this.onboardingDone = source["onboardingDone"];
+	        this.modelDownloadPaused = source["modelDownloadPaused"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -859,6 +863,7 @@ export namespace policy {
 	    // Go type: time
 	    fetchedAt: any;
 	    locality?: string;
+	    hearingAt?: string;
 	    sponsors?: Sponsor[];
 	    actions?: Action[];
 	    votes?: Vote[];
@@ -892,6 +897,7 @@ export namespace policy {
 	        this.starred = source["starred"];
 	        this.fetchedAt = this.convertValues(source["fetchedAt"], null);
 	        this.locality = source["locality"];
+	        this.hearingAt = source["hearingAt"];
 	        this.sponsors = this.convertValues(source["sponsors"], Sponsor);
 	        this.actions = this.convertValues(source["actions"], Action);
 	        this.votes = this.convertValues(source["votes"], Vote);

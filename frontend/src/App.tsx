@@ -1,10 +1,11 @@
 import type { JSX } from 'react';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { getTheme, setTheme, type Theme } from './theme';
 import { api, errorText, on } from './api';
 import type { Bootstrap, Follow, ModelStatus, Official, Policy, RefreshState, RepsResult, Settings, Stats, Topic } from './types';
 import { PixelMark } from './components/Art';
 import {
-  IconBookmark, IconChat, IconEye, IconFeed, IconPeople, IconRefresh, IconSearch, IconSettings, IconSources,
+  IconBookmark, IconChat, IconEye, IconFeed, IconMoon, IconPeople, IconRefresh, IconSun, IconSearch, IconSettings, IconSources,
 } from './components/Icons';
 import { ModelChip } from './components/ModelChip';
 import { DemandModal } from './components/DemandModal';
@@ -89,6 +90,8 @@ export default function App() {
   const [demandTarget, setDemandTarget] = useState<DemandTarget | null>(null);
   const [toastMsg, setToastMsg] = useState('');
   const [search, setSearch] = useState('');
+  const [theme, setThemeState] = useState<Theme>(getTheme());
+  const flipTheme = () => { const t: Theme = theme === 'light' ? 'dark' : 'light'; setTheme(t); setThemeState(t); };
   const [topics, setTopics] = useState<Topic[]>([]);
   const [profileOf, setProfileOf] = useState<Person | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
@@ -206,6 +209,11 @@ export default function App() {
             <button className="btn small" onClick={() => (running ? api.cancelRefresh() : api.refresh())} title="Check all sources now">
               {running ? <span className="spinner" /> : <IconRefresh size={15} />}
               {running ? 'Stop' : 'Refresh'}
+            </button>
+            <button className="btn small theme-toggle" role="switch" aria-checked={theme === 'light'} onClick={flipTheme}
+              title={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}>
+              {theme === 'light' ? <IconMoon size={15} /> : <IconSun size={15} />}
+              {theme === 'light' ? 'Dark' : 'Light'}
             </button>
           </header>
           <div className="content">

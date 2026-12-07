@@ -186,6 +186,13 @@ func (a *App) SaveSettings(n config.Settings) (config.Settings, error) {
 	if _, ok := policy.StateByCode(n.State); !ok {
 		return old, errors.New("choose a state")
 	}
+	// the city or town comes from looking up the address, not from the form
+	if old.State != n.State || old.Address != n.Address {
+		n.Place = ""
+	} else {
+		n.Place = old.Place
+	}
+	n.ModelDownloadPaused = old.ModelDownloadPaused // kept by the app
 	if err := a.cfg.Save(n); err != nil {
 		return old, err
 	}
@@ -426,6 +433,11 @@ func (a *App) autoLoadModel() {
 	c := modelmgr.Find(a.dataDir, s.ModelPath)
 	if len(c) == 0 {
 		a.setModel(func(m *ModelStatus) { m.State = "missing" })
+		// The installer leaves the model out: fetch it now, unless the user
+		// paused the download or pointed the app at a file of their own.
+		if s.ModelPath == "" && !s.ModelDownloadPaused {
+			_ = a.DownloadModel()
+		}
 		return
 	}
 	_ = a.loadModel(c[0].Path)
@@ -548,6 +560,7 @@ func (a *App) DownloadModel() error {
 	ctx, cancel := context.WithCancel(context.Background())
 	a.dlCancel = cancel
 	a.mu.Unlock()
+	a.setDownloadPaused(false)
 	a.setModel(func(m *ModelStatus) {
 		m.State, m.Error = "downloading", ""
 		m.Download = &modelmgr.Progress{Total: modelmgr.DefaultSize, Phase: "downloading"}
@@ -587,9 +600,19 @@ func (a *App) DownloadModel() error {
 // CancelDownload stops a model download (it can resume later).
 func (a *App) CancelDownload() {
 	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.dlCancel != nil {
-		a.dlCancel()
+	cancel := a.dlCancel
+	a.mu.Unlock()
+	if cancel != nil {
+		cancel()
+		a.setDownloadPaused(true)
+	}
+}
+
+// setDownloadPaused remembers whether the user paused the model download.
+func (a *App) setDownloadPaused(v bool) {
+	if s := a.cfg.Get(); s.ModelDownloadPaused != v {
+		s.ModelDownloadPaused = v
+		_ = a.cfg.Save(s)
 	}
 }
 
@@ -724,6 +747,7 @@ func (a *App) LookupReps(address string) (*reps.Result, error) {
 	s := a.cfg.Get()
 	if strings.TrimSpace(address) != s.Address {
 		s.Address = strings.TrimSpace(address)
+		s.Place = ""
 		_ = a.cfg.Save(s)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
@@ -739,6 +763,15 @@ func (a *App) LookupReps(address string) (*reps.Result, error) {
 	a.mu.Lock()
 	a.lookup = r
 	a.mu.Unlock()
+	// keep the city or town, for state bills about it
+	if d := r.Districts; d != nil && d.State == s.State && d.Place != "" {
+		if cur := a.cfg.Get(); cur.Place != d.Place {
+			cur.Place = d.Place
+			if a.cfg.Save(cur) == nil && cur.State == "MA" {
+				_ = a.refresh([]string{"ma-town"})
+			}
+		}
+	}
 	if r.Districts != nil && r.Districts.State != "" {
 		// read the state's committees now, so profiles open quickly
 		go func(st string) {

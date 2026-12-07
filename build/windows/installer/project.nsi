@@ -12,22 +12,23 @@ Unicode true
 !include "wails_tools.nsh"
 
 ####
-## The local model. When models\Qwen3.5-2B-Q4_K_M.gguf exists it is installed
-## to $INSTDIR\models, the first place the app looks. Set the environment
-## variable PW_SKIP_MODEL=1 to build a small installer without it; the app
-## then offers to download the model on first run.
+## The local model. The installer leaves it out by default, and the app
+## offers to download it on first run. Set the environment variable
+## PW_BUNDLE_MODEL=1 to build a large installer that carries
+## models\Qwen3.5-2B-Q4_K_M.gguf and installs it to $INSTDIR\models, the
+## first place the app looks.
 ####
 !define MODEL_FILE "Qwen3.5-2B-Q4_K_M.gguf"
 !define MODEL_SRC "..\..\..\models\${MODEL_FILE}"
-!if "$%PW_SKIP_MODEL%" != "1"
+!if "$%PW_BUNDLE_MODEL%" == "1"
   !if /FileExists "${MODEL_SRC}"
     !define BUNDLE_MODEL
   !endif
 !endif
 !ifdef BUNDLE_MODEL
-  !define SETUP_SUFFIX ""
+  !define SETUP_SUFFIX "-with-model"
 !else
-  !define SETUP_SUFFIX "-no-model"
+  !define SETUP_SUFFIX ""
 !endif
 
 !system 'if not exist "..\..\..\dist" mkdir "..\..\..\dist"'
@@ -60,6 +61,10 @@ ManifestDPIAware true
 !endif
 !define MUI_FINISHPAGE_TITLE "${INFO_PRODUCTNAME} is installed"
 !define MUI_FINISHPAGE_TEXT "Open it from the Start menu or the desktop shortcut.$\r$\n$\r$\nYour settings and saved policies are kept in %APPDATA%\PolicyWatch."
+# A ticked "Open Policy Watch now" box; unticking it just closes the installer.
+!define MUI_FINISHPAGE_RUN
+!define MUI_FINISHPAGE_RUN_TEXT "Open ${INFO_PRODUCTNAME} now"
+!define MUI_FINISHPAGE_RUN_FUNCTION LaunchApp
 !define MUI_ABORTWARNING # This will warn the user if they exit from the installer.
 
 !insertmacro MUI_PAGE_WELCOME # Welcome to the installer page.
@@ -104,7 +109,7 @@ ManifestDPIAware true
 !endif
 
 Name "${INFO_PRODUCTNAME}"
-OutFile "..\..\..\dist\${INFO_PROJECTNAME}-${INFO_PRODUCTVERSION}-windows-${ARCH}-setup${SETUP_SUFFIX}.exe"
+OutFile "..\..\..\dist\${INFO_PROJECTNAME}-${INFO_PRODUCTVERSION}-windows-setup${SETUP_SUFFIX}.exe"
 !ifdef WAILS_INSTALL_SCOPE
   !if "${WAILS_INSTALL_SCOPE}" == "user"
     InstallDir "$LOCALAPPDATA\Programs\${INFO_PRODUCTNAME}"
@@ -115,6 +120,12 @@ OutFile "..\..\..\dist\${INFO_PROJECTNAME}-${INFO_PRODUCTVERSION}-windows-${ARCH
   InstallDir "$PROGRAMFILES64\${INFO_COMPANYNAME}\${INFO_PRODUCTNAME}"
 !endif # Default installing folder ($PROGRAMFILES is Program Files folder).
 ShowInstDetails show # This will always show the installation details.
+
+# The installer runs as administrator; starting the app through Explorer runs
+# it as the signed-in user instead, with their own settings folder.
+Function LaunchApp
+    Exec '"$WINDIR\explorer.exe" "$INSTDIR\${PRODUCT_EXECUTABLE}"'
+FunctionEnd
 
 Function .onInit
    !insertmacro wails.checkArchitecture

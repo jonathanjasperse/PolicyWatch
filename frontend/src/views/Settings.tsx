@@ -56,7 +56,7 @@ export function SettingsView() {
               {model.state === 'downloading' ? (
                 <button className="btn" onClick={() => api.cancelDownload()}>Pause download</button>
               ) : model.state !== 'ready' && model.state !== 'loading' ? (
-                <button className="btn primary" onClick={() => api.downloadModel()}><IconDownload size={15} /> Download Qwen3.5 2B (1.2 GB)</button>
+                <button className="btn primary" onClick={() => api.downloadModel()}><IconDownload size={15} /> Download Qwen3.5 2B (1.3 GB)</button>
               ) : null}
               <button className="btn" onClick={() => api.chooseModel().catch((e) => toast(errorText(e)))}>Choose a GGUF file…</button>
               {model.state === 'ready' && <button className="btn ghost" onClick={() => api.unloadModel()}>Unload</button>}

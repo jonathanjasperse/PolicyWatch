@@ -25,6 +25,7 @@ const (
 	KindExecutiveOrder = "executive_order"
 	KindNotice         = "notice"
 	KindPress          = "press"
+	KindHearing        = "hearing" // a legislative committee's public hearing
 )
 
 // Summary is a model-written explanation of a policy.
@@ -59,8 +60,11 @@ type Policy struct {
 	Starred       bool      `json:"starred"`
 	FetchedAt     time.Time `json:"fetchedAt"`
 
-	// Locality names the city, town or county of a local item.
+	// Locality names the city, town or county of a local item, or the one a
+	// state bill is about.
 	Locality string `json:"locality,omitempty"`
+	// HearingAt is when a hearing meets, local time ("2006-01-02T15:04:05").
+	HearingAt string `json:"hearingAt,omitempty"`
 	// Sponsors, Actions and Votes are known for some bills: state bills
 	// from Open States or a legislature's own data.
 	Sponsors []Sponsor `json:"sponsors,omitempty"`
@@ -337,7 +341,12 @@ func (s *Store) List(f Filter) []*Policy {
 			if !(p.Level == "state" || contains(p.States, f.State)) {
 				continue
 			}
-		} else if (f.Level == "federal" || f.Level == "local") && p.Level != f.Level {
+		} else if f.Level == "local" {
+			// local items, and state bills about the user's city or town
+			if p.Level != "local" && p.Locality == "" {
+				continue
+			}
+		} else if f.Level == "federal" && p.Level != f.Level {
 			continue
 		}
 		if len(kinds) > 0 && !kinds[p.Kind] {

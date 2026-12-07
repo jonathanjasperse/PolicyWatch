@@ -7,7 +7,7 @@ import { Prose } from '../components/Prose';
 import {
   IconBookmark, IconBookmarkFilled, IconChat, IconExternal, IconMegaphone, IconRefresh, IconSend, IconStop,
 } from '../components/Icons';
-import { kindLabel, shortDate } from '../util';
+import { hearingWhen, kindLabel, shortDate } from '../util';
 import { BillRecord } from '../components/BillRecord';
 
 // policy id -> conversation id, kept for the session
@@ -125,6 +125,7 @@ export function Detail({ id, onUpdated }: { id: string | null; onUpdated: (p: Po
           <span className="tag kind">{kindLabel(p.kind)}</span>
           {p.level === 'state' ? <span className="tag state">{level}</span>
             : p.level === 'local' ? <span className="tag local">{p.locality || 'Local'}</span> : <span className="tag">Federal</span>}
+          {p.level === 'state' && p.locality && <span className="tag local">{p.locality}</span>}
           {p.states?.filter((s) => s !== p.state).map((s) => <span key={s} className="tag">Names {stateName(s)}</span>)}
           <span className="mono muted" style={{ fontSize: 11.5, marginLeft: 'auto' }}>{shortDate(p.published)}</span>
         </div>
@@ -143,6 +144,7 @@ export function Detail({ id, onUpdated }: { id: string | null; onUpdated: (p: Po
         <dl className="meta-grid">
           {p.number && <><dt>Identifier</dt><dd className="mono">{p.number}</dd></>}
           {p.agency && <><dt>Issued by</dt><dd>{p.agency}</dd></>}
+          {p.hearingAt && <><dt>Hearing</dt><dd>{hearingWhen(p.hearingAt, true)}</dd></>}
           {p.status && <><dt>Status</dt><dd>{p.status}</dd></>}
           {p.effectiveOn && <><dt>Effective</dt><dd>{shortDate(p.effectiveOn)}</dd></>}
           {p.commentsClose && <><dt>Comments close</dt><dd>{shortDate(p.commentsClose)}</dd></>}

@@ -29,7 +29,7 @@ export function Onboarding() {
       case 'loading': return `Loading ${model.name}…`;
       case 'downloading': return model.download ? `Downloading ${bytes(model.download.done)} of ${bytes(model.download.total)}…` : 'Downloading…';
       case 'error': return model.error ?? 'The model could not be loaded.';
-      default: return 'The language model is not installed yet. It is a one-time 1.2 GB download.';
+      default: return 'The language model is not installed yet. It is a one-time 1.3 GB download that starts by itself when there is a connection.';
     }
   };
 

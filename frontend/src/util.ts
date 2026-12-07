@@ -21,6 +21,16 @@ export function shortDate(s?: string) {
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
+// When a hearing meets: "Thu, Dec 10, 9:00 AM", or with the year and the
+// full weekday when long.
+export function hearingWhen(s?: string, long = false) {
+  const d = parseDate(s);
+  if (!d) return '';
+  return d.toLocaleString(undefined, long
+    ? { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }
+    : { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+}
+
 export function ago(s?: string) {
   const d = parseDate(s);
   if (!d) return 'never';

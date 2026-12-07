@@ -72,6 +72,9 @@ type Settings struct {
 	Address       string `json:"address"`
 	District      string `json:"district"`
 	OpenStatesKey string `json:"openStatesKey"`
+	// Place is the city or town of the address, from the last lookup of
+	// representatives ("Newton"). The app keeps it; it is not edited.
+	Place string `json:"place,omitempty"`
 
 	ModelPath     string  `json:"modelPath"`
 	Threads       int     `json:"threads"`
@@ -86,6 +89,9 @@ type Settings struct {
 	Follow  Follow          `json:"follow"`
 
 	OnboardingDone bool `json:"onboardingDone"`
+	// ModelDownloadPaused is set when the user pauses the model download, so
+	// the app does not start it again by itself at launch.
+	ModelDownloadPaused bool `json:"modelDownloadPaused,omitempty"`
 }
 
 // Defaults returns first-run settings.

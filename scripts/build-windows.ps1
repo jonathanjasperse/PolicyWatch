@@ -4,20 +4,25 @@
 
 .DESCRIPTION
     1. Checks the toolchain: Go, Node.js, the Wails CLI (installed if missing) and NSIS.
-    2. Makes sure the local model (Qwen3.5 2B, Q4_K_M) is in .\models,
-       downloading and verifying it when it is missing.
+    2. With -WithModel, makes sure the local model (Qwen3.5 2B, Q4_K_M) is
+       in .\models, downloading and verifying it when it is missing.
+       Without it the installer is small and the app downloads the model
+       the first time it is needed.
     3. Checks whether code signing is set up (scripts\signing.json; see
        scripts\sign-windows.ps1).
     4. Runs `wails build -nsis`, which builds the frontend, compiles the app
        and runs build\windows\installer\project.nsi. That script writes the
-       setup program to .\dist and bundles the model. When signing is set
+       setup program to .\dist (with the model, if asked). When signing is set
        up it signs the app, the uninstaller and the setup program.
 
     In VS Code: Terminal > Run Build Task (Ctrl+Shift+B).
 
+.PARAMETER WithModel
+    Build a large installer (about 1.3 GB) that carries the model, for
+    computers that should work offline from the first run.
+
 .PARAMETER SkipModel
-    Build a small installer without the model. The app offers to download
-    the model the first time it is needed.
+    The default: no model in the installer. Kept for older commands.
 
 .PARAMETER RequireSigning
     Stop unless signing is set up, so a release cannot go out unsigned.
@@ -29,13 +34,14 @@
     powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1
 
 .EXAMPLE
-    powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 -SkipModel
+    powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 -WithModel
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 -RequireSigning
 #>
 [CmdletBinding()]
 param(
+    [switch]$WithModel,
     [switch]$SkipModel,
     [switch]$RequireSigning,
     [switch]$NoSigning
@@ -132,11 +138,12 @@ if ($RequireSigning -and $env:PW_SIGN -ne '1') { Stop-Build 'signing is required
 
 # ---------------------------------------------------------------------------
 $modelPath = Join-Path $Root "models\$ModelFile"
-if ($SkipModel) {
-    Write-Step 'Leaving the model out (-SkipModel)'
-    $env:PW_SKIP_MODEL = '1'
+$bundle = $WithModel -and -not $SkipModel
+if (-not $bundle) {
+    Write-Step 'Leaving the model out; the app downloads it when first needed (-WithModel bundles it)'
+    $env:PW_BUNDLE_MODEL = '0'
 } else {
-    $env:PW_SKIP_MODEL = '0'
+    $env:PW_BUNDLE_MODEL = '1'
     Write-Step "Checking the model ($ModelFile, 1.3 GB)"
     New-Item -ItemType Directory -Force -Path (Split-Path $modelPath) | Out-Null
     if (Test-Model $modelPath) {
@@ -153,7 +160,7 @@ if ($SkipModel) {
             Write-Host "  Downloading from $ModelUrl"
             & curl.exe --location --fail --retry 5 --retry-delay 3 --continue-at - --output $part $ModelUrl
             if ($LASTEXITCODE -ne 0) {
-                Stop-Build 'the model download stopped. Run the build again to resume it, or build with -SkipModel.'
+                Stop-Build 'the model download stopped. Run the build again to resume it, or build without -WithModel.'
             }
         }
         $hash = (Get-FileHash -Algorithm SHA256 -Path $part).Hash.ToLowerInvariant()
@@ -176,8 +183,8 @@ New-Item -ItemType Directory -Force -Path (Join-Path $Root 'dist') | Out-Null
 if ($LASTEXITCODE -ne 0) { Stop-Build 'wails build failed; see the messages above.' }
 
 $suffix = ''
-if ($SkipModel) { $suffix = '-no-model' }
-$setup = Join-Path $Root "dist\PolicyWatch-$version-windows-amd64-setup$suffix.exe"
+if ($bundle) { $suffix = '-with-model' }
+$setup = Join-Path $Root "dist\PolicyWatch-$version-windows-setup$suffix.exe"
 if (-not (Test-Path $setup)) { Stop-Build "the installer was not written to $setup" }
 
 $signedBy = 'not signed'

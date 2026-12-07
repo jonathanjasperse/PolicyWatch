@@ -172,7 +172,7 @@ func (a *App) ListFollowing(kind string) []FollowItem {
 		if p.Starred {
 			add(p.ID, "bills", "Saved")
 		}
-		if p.Level == "local" && p.State == s.State {
+		if (p.Level == "local" || p.Locality != "") && p.State == s.State {
 			add(p.ID, "local", "Local: "+nonEmptyStr(p.Locality, "your city or town"))
 		}
 		w := found[p.ID]
