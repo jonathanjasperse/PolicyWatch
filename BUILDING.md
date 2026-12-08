@@ -47,7 +47,8 @@ The installer puts the app (and the model, in a `-WithModel` build) in `Program 
 `.github/workflows/build-macos.yml` builds a universal app (Apple Silicon and Intel) with the model inside and packs it into a disk image: `PolicyWatch-<version>-macos-universal.dmg`. It needs macOS 12 or newer.
 
 - Run it from the **Actions** tab (**macOS installer → Run workflow**); the disk image is attached to the run. Clear **Bundle the model** for a small image without it.
-- Push a tag such as `v1.0.0` to also publish the disk image on a GitHub release.
+- Push a tag such as `v1.0.0` to also publish the disk image on a GitHub release. Release builds leave the model out (the app downloads it on first start); run the workflow by hand with **bundle_model** for a disk image that carries it.
+- A tag with a pre-release label, such as `v1.0.0-beta.1`, makes the app call itself `1.0.0-beta.1` and names the disk image after it. Build the matching Windows installer with `scripts\build-windows.ps1 -Prerelease beta.1`.
 
 Without signing secrets the app is signed ad hoc, and people opening it the first time need to allow it under **System Settings → Privacy & Security → Open Anyway** (on macOS 14 and earlier, Control-click it and choose **Open**). To sign and notarize, add these repository secrets: `MACOS_CERTIFICATE` (a base64 Developer ID Application `.p12`), `MACOS_CERTIFICATE_PASSWORD`, optionally `MACOS_SIGN_IDENTITY`, and `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD` for notarization.
 

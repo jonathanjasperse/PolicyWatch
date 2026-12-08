@@ -30,6 +30,11 @@
 .PARAMETER NoSigning
     Do not sign, even when signing is set up.
 
+.PARAMETER Prerelease
+    A pre-release label, such as beta.1. The app then calls itself
+    1.0.0-beta.1 and the installer is PolicyWatch-1.0.0-beta.1-windows-setup.exe.
+    Windows' own version fields stay 1.0.0, since they take numbers only.
+
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1
 
@@ -38,13 +43,18 @@
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 -RequireSigning
+
+.EXAMPLE
+    powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1 -Prerelease beta.1
 #>
 [CmdletBinding()]
 param(
     [switch]$WithModel,
     [switch]$SkipModel,
     [switch]$RequireSigning,
-    [switch]$NoSigning
+    [switch]$NoSigning,
+    [ValidatePattern('^[0-9A-Za-z][0-9A-Za-z.-]*$')]
+    [string]$Prerelease
 )
 
 $ErrorActionPreference = 'Stop'
@@ -177,15 +187,24 @@ if (-not $bundle) {
 Write-Step 'Building the app and the installer'
 
 $version = (Get-Content -Raw -Path (Join-Path $Root 'wails.json') | ConvertFrom-Json).info.productVersion
+# the version the app shows and the installer is named for: 1.0.0-beta.1
+$shown = $version
+if ($Prerelease) { $shown = "$version-$Prerelease" }
 New-Item -ItemType Directory -Force -Path (Join-Path $Root 'dist') | Out-Null
 
-& $wails build -clean -nsis -platform windows/amd64 -trimpath -ldflags "-s -w -X main.Version=$version"
+& $wails build -clean -nsis -platform windows/amd64 -trimpath -ldflags "-s -w -X main.Version=$shown"
 if ($LASTEXITCODE -ne 0) { Stop-Build 'wails build failed; see the messages above.' }
 
 $suffix = ''
 if ($bundle) { $suffix = '-with-model' }
 $setup = Join-Path $Root "dist\PolicyWatch-$version-windows-setup$suffix.exe"
 if (-not (Test-Path $setup)) { Stop-Build "the installer was not written to $setup" }
+if ($shown -ne $version) {
+    # project.nsi names the setup program from the numeric version
+    $labeled = Join-Path $Root "dist\PolicyWatch-$shown-windows-setup$suffix.exe"
+    Move-Item -Force $setup $labeled
+    $setup = $labeled
+}
 
 $signedBy = 'not signed'
 if ($env:PW_SIGN -eq '1') {
