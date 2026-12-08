@@ -181,5 +181,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="${GITHUB_REF_NAME}"
-          gh release view "$tag" > /dev/null 2>&1 || gh release create "$tag" --title "Policy Watch $tag" --generate-notes
+          if ! gh release view "$tag" > /dev/null 2>&1; then
+            # A tag with a label (v1.0.0-beta.1) is a pre-release; a plain v1.0.0
+            # is a full release. A release made by hand first keeps its setting.
+            pre=""
+            case "$tag" in *-*) pre="--prerelease" ;; esac
+            # the Windows workflow makes the release too; if it just did, use that one
+            gh release create "$tag" --title "Policy Watch $tag" --generate-notes $pre || gh release view "$tag" > /dev/null
+          fi
           gh release upload "$tag" dist/* --clobber
