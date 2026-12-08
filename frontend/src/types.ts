@@ -142,6 +142,31 @@ export interface Settings {
   follow: Follow;
   place?: string; // the city or town of the address, from the last lookup
   onboardingDone: boolean;
+  updateCheck: boolean; // ask GitHub once a day whether a newer version is out
+  updateBetas: boolean; // also tell of betas when running a full release
+  updateSkipped?: string; // the version the user said "Not now" to
+}
+
+// A newer version the user can install.
+export interface UpdateRelease {
+  version: string; // "1.0.0-beta.2"
+  label: string; // "1.0.0 beta 2"
+  prerelease: boolean;
+  published?: string;
+  page: string; // the release's page, with what's new
+  download: string; // the installer for this computer
+  file: string;
+  size: number;
+}
+
+export interface UpdateState {
+  current: string;
+  enabled: boolean;
+  checking: boolean;
+  checkedAt?: string;
+  available?: UpdateRelease | null;
+  skipped?: boolean; // the user said "Not now" to available
+  error?: string;
 }
 
 export interface KeyCheck {
@@ -335,6 +360,7 @@ export interface Bootstrap {
   stats: Stats;
   reps?: RepsResult | null;
   smtpReady: boolean;
+  update: UpdateState;
   error?: string;
 }
 

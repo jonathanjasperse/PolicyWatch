@@ -268,6 +268,9 @@ export namespace config {
 	    follow: Follow;
 	    onboardingDone: boolean;
 	    modelDownloadPaused?: boolean;
+	    updateCheck: boolean;
+	    updateBetas: boolean;
+	    updateSkipped?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Settings(source);
@@ -294,6 +297,9 @@ export namespace config {
 	        this.follow = this.convertValues(source["follow"], Follow);
 	        this.onboardingDone = source["onboardingDone"];
 	        this.modelDownloadPaused = source["modelDownloadPaused"];
+	        this.updateCheck = source["updateCheck"];
+	        this.updateBetas = source["updateBetas"];
+	        this.updateSkipped = source["updateSkipped"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -373,6 +379,48 @@ export namespace mail {
 
 export namespace main {
 	
+	export class UpdateState {
+	    current: string;
+	    enabled: boolean;
+	    checking: boolean;
+	    checkedAt?: string;
+	    available?: update.Release;
+	    skipped?: boolean;
+	    error?: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new UpdateState(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.current = source["current"];
+	        this.enabled = source["enabled"];
+	        this.checking = source["checking"];
+	        this.checkedAt = source["checkedAt"];
+	        this.available = this.convertValues(source["available"], update.Release);
+	        this.skipped = source["skipped"];
+	        this.error = source["error"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class Stats {
 	    total: number;
 	    federal: number;
@@ -467,6 +515,7 @@ export namespace main {
 	    stats: Stats;
 	    reps?: reps.Result;
 	    smtpReady: boolean;
+	    update: UpdateState;
 	    error?: string;
 	
 	    static createFrom(source: any = {}) {
@@ -486,6 +535,7 @@ export namespace main {
 	        this.stats = this.convertValues(source["stats"], Stats);
 	        this.reps = this.convertValues(source["reps"], reps.Result);
 	        this.smtpReady = source["smtpReady"];
+	        this.update = this.convertValues(source["update"], UpdateState);
 	        this.error = source["error"];
 	    }
 	
@@ -659,6 +709,7 @@ export namespace main {
 		    return a;
 		}
 	}
+	
 
 }
 
@@ -1319,6 +1370,37 @@ export namespace sources {
 	        this.new = source["new"];
 	        this.error = source["error"];
 	        this.tookMs = source["tookMs"];
+	    }
+	}
+
+}
+
+export namespace update {
+	
+	export class Release {
+	    version: string;
+	    label: string;
+	    prerelease: boolean;
+	    published?: string;
+	    page: string;
+	    download: string;
+	    file: string;
+	    size: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Release(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.version = source["version"];
+	        this.label = source["label"];
+	        this.prerelease = source["prerelease"];
+	        this.published = source["published"];
+	        this.page = source["page"];
+	        this.download = source["download"];
+	        this.file = source["file"];
+	        this.size = source["size"];
 	    }
 	}
 

@@ -92,6 +92,15 @@ type Settings struct {
 	// ModelDownloadPaused is set when the user pauses the model download, so
 	// the app does not start it again by itself at launch.
 	ModelDownloadPaused bool `json:"modelDownloadPaused,omitempty"`
+
+	// UpdateCheck asks GitHub once a day whether a newer version is out.
+	UpdateCheck bool `json:"updateCheck"`
+	// UpdateBetas also tells of betas when the app is a full release; a beta
+	// always hears of the next one.
+	UpdateBetas bool `json:"updateBetas"`
+	// UpdateSkipped is the version the user said "Not now" to, so it is not
+	// shown again. The app keeps it; it is not edited.
+	UpdateSkipped string `json:"updateSkipped,omitempty"`
 }
 
 // Defaults returns first-run settings.
@@ -108,7 +117,8 @@ func Defaults() Settings {
 			"openstates":      true,
 			"governor":        true,
 		},
-		SMTP: SMTP{Port: 587},
+		SMTP:        SMTP{Port: 587},
+		UpdateCheck: true,
 	}
 }
 

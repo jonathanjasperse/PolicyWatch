@@ -3,10 +3,14 @@ import { useApp } from '../App';
 import { api, errorText } from '../api';
 import type { Settings } from '../types';
 import { IconChip, IconDownload } from '../components/Icons';
-import { bytes } from '../util';
+import { useUpdateActions } from '../components/UpdateNote';
+import { ago, bytes } from '../util';
 
 export function SettingsView() {
-  const { settings, saveSettings, model, boot, toast } = useApp();
+  const { settings, saveSettings, model, boot, toast, update, setUpdate } = useApp();
+  const upd = useUpdateActions();
+  const onBeta = update.current.includes('-');
+  const checkNow = () => api.checkUpdate().then(setUpdate).catch((e) => toast(errorText(e)));
   const [s, setS] = useState<Settings>(settings);
   const [saving, setSaving] = useState(false);
   useEffect(() => setS(settings), [settings]);
@@ -122,6 +126,45 @@ export function SettingsView() {
               </div>
             </div>
             <span className="hint">The password is saved in plain text in settings.json on this computer, readable by your user account. Use an app-specific password where your provider offers one.</span>
+          </div>
+        </div>
+
+        <div className="panel">
+          <div className="panel-head"><h3>Updates</h3><span className="muted" style={{ fontSize: 12.5 }}>new versions are published on GitHub</span></div>
+          <div className="panel-body">
+            <div className="update-status">
+              {update.checking ? (
+                <span className="row"><span className="spinner" /> Checking GitHub…</span>
+              ) : update.available ? (
+                <>
+                  <span><strong>Policy Watch {update.available.label}</strong> is out{update.available.size > 0 ? ` (${bytes(update.available.size)})` : ''}.</span>
+                  <button className="btn small primary" onClick={() => upd.download(update.available!)}><IconDownload size={14} /> Download</button>
+                  <button className="btn small" onClick={() => upd.whatsNew(update.available!)}>What's new</button>
+                </>
+              ) : update.error ? (
+                <span className="muted">{update.error}</span>
+              ) : update.checkedAt ? (
+                <span>You have the newest version. <span className="muted">Checked {ago(update.checkedAt)}.</span></span>
+              ) : (
+                <span className="muted">Not checked yet.</span>
+              )}
+              {!update.checking && <button className="btn small ghost" onClick={checkNow}>Check now</button>}
+            </div>
+            {update.available && update.error && <span className="hint">{update.error}</span>}
+            <label className="check-line">
+              <input type="checkbox" checked={s.updateCheck} onChange={(e) => set('updateCheck', e.target.checked)} />
+              Check for new versions once a day
+            </label>
+            {!onBeta && (
+              <label className="check-line">
+                <input type="checkbox" checked={s.updateBetas} disabled={!s.updateCheck} onChange={(e) => set('updateBetas', e.target.checked)} />
+                Tell me about beta versions too
+              </label>
+            )}
+            <span className="hint">
+              The app asks GitHub for the list of Policy Watch releases and nothing else. No information about you is sent; GitHub sees your internet address, as any website does.
+              {onBeta && ' You are using a beta, so you also hear about the next one.'} Updates never install by themselves.
+            </span>
           </div>
         </div>
 

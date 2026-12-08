@@ -2,12 +2,13 @@ import type { JSX } from 'react';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { getTheme, setTheme, type Theme } from './theme';
 import { api, errorText, on } from './api';
-import type { Bootstrap, Follow, ModelStatus, Official, Policy, RefreshState, RepsResult, Settings, Stats, Topic } from './types';
+import type { Bootstrap, Follow, ModelStatus, Official, Policy, RefreshState, RepsResult, Settings, Stats, Topic, UpdateState } from './types';
 import { PixelMark } from './components/Art';
 import {
   IconBookmark, IconChat, IconEye, IconFeed, IconMoon, IconPeople, IconRefresh, IconSun, IconSearch, IconSettings, IconSources,
 } from './components/Icons';
 import { ModelChip } from './components/ModelChip';
+import { UpdateNote } from './components/UpdateNote';
 import { DemandModal } from './components/DemandModal';
 import { ProfileModal } from './components/ProfileModal';
 import { FeedView } from './views/Feed';
@@ -48,6 +49,8 @@ interface AppCtx {
   setFollow: (f: Follow) => Promise<Follow>;
   topics: Topic[]; // the topics offered to follow
   profile: (p: Person) => void; // open a state legislator's profile
+  update: UpdateState; // newer versions of the app
+  setUpdate: (u: UpdateState) => void;
 }
 
 const Ctx = createContext<AppCtx | null>(null);
@@ -94,12 +97,14 @@ export default function App() {
   const flipTheme = () => { const t: Theme = theme === 'light' ? 'dark' : 'light'; setTheme(t); setThemeState(t); };
   const [topics, setTopics] = useState<Topic[]>([]);
   const [profileOf, setProfileOf] = useState<Person | null>(null);
+  const [update, setUpdate] = useState<UpdateState | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
     api.bootstrap().then((b) => {
       if (b.error) { setFatal(b.error); return; }
       setBoot(b); setSettings(normalize(b.settings)); setModel(b.model); setStats(b.stats); setReps(b.reps ?? null);
+      setUpdate((u) => u ?? b.update);
     }).catch((e) => setFatal(errorText(e)));
     api.topics().then((t) => setTopics(t ?? [])).catch(() => {});
     const offs = [
@@ -109,6 +114,7 @@ export default function App() {
         setRefresh(r);
         if (!r.running) api.stats().then(setStats).catch(() => {});
       }),
+      on.update((u) => setUpdate(u)),
     ];
     return () => offs.forEach((f) => f && f());
   }, []);
@@ -150,8 +156,9 @@ export default function App() {
       boot, settings, saveSettings, model, stats, refresh, reps, setReps, stateName, view, go,
       chatTarget, focusPolicy, setFocusPolicy, demand: setDemandTarget, toast, search,
       follow: settings.follow, setFollow, topics, profile: setProfileOf,
+      update: update ?? boot.update, setUpdate,
     };
-  }, [boot, settings, saveSettings, model, stats, refresh, reps, stateName, view, go, chatTarget, focusPolicy, toast, search, setFollow, topics]);
+  }, [boot, settings, saveSettings, model, stats, refresh, reps, stateName, view, go, chatTarget, focusPolicy, toast, search, setFollow, topics, update]);
 
   if (fatal) return <div className="empty"><div className="error-box">Policy Watch could not start: {fatal}</div></div>;
   if (!ctx) return <div className="empty" style={{ paddingTop: '40vh' }}><div className="row" style={{ justifyContent: 'center' }}><span className="spinner" /> Loading</div></div>;
@@ -189,6 +196,7 @@ export default function App() {
             </nav>
           </div>
           <div className="side-foot">
+            <UpdateNote />
             <ModelChip />
             <div className="org"><strong>The Digital Commons Project</strong>Public records, read locally. v{boot!.version}</div>
           </div>

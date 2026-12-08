@@ -260,6 +260,14 @@ a:hover { text-decoration: underline; }
 .model-chip .name { font-weight: 600; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .model-chip .meta { font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
 
+/* a newer version is out */
+.update-note { display: flex; flex-direction: column; gap: 8px; background: var(--panel); border: 1px solid var(--brown-3); border-radius: var(--radius); padding: 9px 10px; }
+.update-title { font-size: 12.5px; font-weight: 600; color: var(--text); line-height: 1.35; }
+.update-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; font-size: 12px; }
+.update-actions .btn.small { height: 26px; }
+.update-status { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 13px; color: var(--text-2); }
+.update-status strong { color: var(--text); font-weight: 600; }
+
 /* ---------------------------------------------------------------- feed */
 
 .feed-col { width: 46%; min-width: 420px; max-width: 640px; border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }

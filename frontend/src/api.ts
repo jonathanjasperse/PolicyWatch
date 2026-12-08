@@ -5,7 +5,7 @@ import { EventsOn } from '../wailsjs/runtime/runtime';
 import type {
   Bootstrap, CommitteeSeat, Conversation, Feed, Filter, Follow, FollowItem, GenEvent, KeyCheck, LegislatorBill,
   LetterDraft, LetterRequest, Local, LookupState, MailMessage, ModelStatus, Official, Policy, PolicyDetail, Profile,
-  RefreshState, RepsResult, Settings, SourceInfo, SourceProgress, Stats, Summary, Topic, Turn,
+  RefreshState, RepsResult, Settings, SourceInfo, SourceProgress, Stats, Summary, Topic, Turn, UpdateState,
 } from './types';
 
 const g = Go as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
@@ -60,6 +60,10 @@ export const api = {
   following: (kind: string) => call<FollowItem[] | null>('ListFollowing', kind).then((r) => r ?? []),
   legislatorRecord: (state: string, id: string, maCode: string, name: string) =>
     call<LegislatorBill[] | null>('LegislatorRecord', state, id, maCode, name).then((r) => r ?? []),
+
+  update: () => call<UpdateState>('GetUpdate'),
+  checkUpdate: () => call<UpdateState>('CheckForUpdate'),
+  skipUpdate: (version: string) => call<UpdateState>('SkipUpdate', version),
 };
 
 export const on = {
@@ -72,6 +76,8 @@ export const on = {
   policy: (fn: (id: string) => void) => EventsOn('policy', fn),
   // bills a search names by number, looked up at their source
   lookup: (fn: (s: LookupState) => void) => EventsOn('lookup', fn),
+  // what the app knows about newer versions of itself
+  update: (fn: (s: UpdateState) => void) => EventsOn('update', fn),
 };
 
 export function errorText(e: unknown): string {

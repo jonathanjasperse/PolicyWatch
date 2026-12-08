@@ -14,6 +14,10 @@ export function CancelRefresh() {
   return window['go']['main']['App']['CancelRefresh']();
 }
 
+export function CheckForUpdate() {
+  return window['go']['main']['App']['CheckForUpdate']();
+}
+
 export function ChooseModelFile() {
   return window['go']['main']['App']['ChooseModelFile']();
 }
@@ -72,6 +76,10 @@ export function GetSources() {
 
 export function GetStats() {
   return window['go']['main']['App']['GetStats']();
+}
+
+export function GetUpdate() {
+  return window['go']['main']['App']['GetUpdate']();
 }
 
 export function LegislatorRecord(arg1, arg2, arg3, arg4) {
@@ -136,6 +144,10 @@ export function SetFollow(arg1) {
 
 export function SetStarred(arg1, arg2) {
   return window['go']['main']['App']['SetStarred'](arg1, arg2);
+}
+
+export function SkipUpdate(arg1) {
+  return window['go']['main']['App']['SkipUpdate'](arg1);
 }
 
 export function StateLegislators(arg1) {

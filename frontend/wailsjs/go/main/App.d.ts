@@ -13,6 +13,8 @@ export function CancelDownload():Promise<void>;
 
 export function CancelRefresh():Promise<void>;
 
+export function CheckForUpdate():Promise<main.UpdateState>;
+
 export function ChooseModelFile():Promise<string>;
 
 export function Conversations():Promise<Array<assistant.Conversation>>;
@@ -42,6 +44,8 @@ export function GetReps():Promise<reps.Result>;
 export function GetSources():Promise<Record<string, any>>;
 
 export function GetStats():Promise<main.Stats>;
+
+export function GetUpdate():Promise<main.UpdateState>;
 
 export function LegislatorRecord(arg1:string,arg2:string,arg3:string,arg4:string):Promise<Array<main.LegislatorBill>>;
 
@@ -74,6 +78,8 @@ export function SendEmail(arg1:mail.Message):Promise<void>;
 export function SetFollow(arg1:config.Follow):Promise<config.Follow>;
 
 export function SetStarred(arg1:string,arg2:boolean):Promise<void>;
+
+export function SkipUpdate(arg1:string):Promise<main.UpdateState>;
 
 export function StateLegislators(arg1:string):Promise<Array<reps.Official>>;
 

@@ -23,10 +23,12 @@ import (
 	"policywatchai/internal/policy"
 	"policywatchai/internal/reps"
 	"policywatchai/internal/sources"
+	"policywatchai/internal/update"
 )
 
-// Version is the application version. Release builds set it from
-// productVersion in wails.json (-ldflags "-X main.Version=...").
+// Version is the application version. Release builds set it from the release
+// tag, such as 1.0.0-beta.1 (-ldflags "-X main.Version=..."); the update check
+// compares it with newer releases.
 var Version = "1.0.0"
 
 // App is bound to the frontend; its exported methods are callable from
@@ -58,6 +60,10 @@ type App struct {
 	// counts searches, so a lookup for one the user typed past is dropped
 	lookupGen int
 
+	upd         *update.Checker // nil for a build that does not check
+	updChecking bool
+	updErr      string
+
 	fitOnce sync.Once // fits the window to the screen once the page first loads
 }
 
@@ -72,6 +78,7 @@ func (a *App) startup(ctx context.Context) {
 	}
 	go a.autoLoadModel()
 	go a.refreshLoop()
+	go a.updateLoop()
 }
 
 func (a *App) init() error {
@@ -98,6 +105,7 @@ func (a *App) init() error {
 	a.asst = assistant.New(a.store, a.agg, dir)
 	a.asst.Temp = a.cfg.Get().Temperature
 	a.model = ModelStatus{State: "missing", Name: modelmgr.DefaultName}
+	a.initUpdate()
 	return nil
 }
 
@@ -141,6 +149,7 @@ type Bootstrap struct {
 	Stats     Stats                       `json:"stats"`
 	Reps      *reps.Result                `json:"reps"`
 	SMTPReady bool                        `json:"smtpReady"`
+	Update    UpdateState                 `json:"update"`
 	Error     string                      `json:"error,omitempty"`
 }
 
@@ -167,6 +176,7 @@ func (a *App) GetBootstrap() Bootstrap {
 		Version: Version, Platform: runtime.GOOS + "/" + runtime.GOARCH, DataDir: a.dataDir,
 		Settings: s, States: policy.States, Sources: sources.BuiltIn(s.State), LastRun: a.agg.LastRun(),
 		Model: a.ModelStatus(), Stats: a.GetStats(), Reps: lookup, SMTPReady: mail.Configured(s.SMTP),
+		Update: a.GetUpdate(),
 	}
 }
 
@@ -198,6 +208,7 @@ func (a *App) SaveSettings(n config.Settings) (config.Settings, error) {
 		n.Place = old.Place
 	}
 	n.ModelDownloadPaused = old.ModelDownloadPaused // kept by the app
+	n.UpdateSkipped = old.UpdateSkipped
 	if err := a.cfg.Save(n); err != nil {
 		return old, err
 	}
@@ -213,6 +224,13 @@ func (a *App) SaveSettings(n config.Settings) (config.Settings, error) {
 	a.mu.Unlock()
 	if old.State != n.State || old.OpenStatesKey != n.OpenStatesKey || feedsChanged(old.Feeds, n.Feeds) || sourcesChanged(old.Sources, n.Sources) {
 		go a.Refresh()
+	}
+	if old.UpdateCheck != n.UpdateCheck || old.UpdateBetas != n.UpdateBetas {
+		if n.UpdateCheck {
+			go a.checkUpdate(false) // asks GitHub only when its list is old
+		} else {
+			a.emit("update", a.GetUpdate())
+		}
 	}
 	return n, nil
 }

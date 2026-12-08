@@ -54,6 +54,7 @@ The app reads each site slowly, one request at a time, and follows each site's r
 - **The AI runs on your computer.** Questions, summaries and drafted letters are never sent to an AI service.
 - **Your address goes only to the U.S. Census Bureau,** which finds your districts. The app then downloads your state's full legislator list from Open States and matches your districts on your computer, so Open States never sees your address.
 - **Only place names go elsewhere.** To find your local council or the bills about your town, the app sends the town's name to Legistar or, in Massachusetts, to malegislature.gov. Never your address.
+- **Checking for new versions** asks GitHub once a day for the list of Policy Watch releases. Nothing about you is sent. You can turn it off in Settings, under Updates.
 - **Email leaves only when you send it,** through your own mail app or a mail server you set up in Settings.
 - **No accounts, analytics or tracking.** Your settings, saved policies and chats stay on your computer, in `%APPDATA%\PolicyWatch` on Windows or `~/Library/Application Support/PolicyWatch` on a Mac.
 
