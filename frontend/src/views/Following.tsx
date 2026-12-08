@@ -17,7 +17,7 @@ const TABS: { id: '' | FollowKind; label: string }[] = [
 ];
 
 export function FollowingView() {
-  const { follow, refresh, stats, search, focusPolicy, setFocusPolicy } = useApp();
+  const { follow, refresh, stats, search, focusPolicy, setFocusPolicy, settings } = useApp();
   const nothing = follow.legislators.length === 0 && follow.topics.length === 0 && !follow.legistar && stats.starred === 0;
   const [manage, setManage] = useState(nothing && !focusPolicy);
   const [tab, setTab] = useState<'' | FollowKind>('');
@@ -53,18 +53,31 @@ export function FollowingView() {
     return m;
   }, [items]);
 
+  // The search box uses the same search as the feed (full text, related
+  // words, typos), narrowed to what is followed and in its order.
+  const [hits, setHits] = useState<Map<string, { rank: number; match?: string }> | null>(null);
+  useEffect(() => {
+    if (!q.trim()) { setHits(null); return; }
+    let alive = true;
+    api.list({ state: settings.state, level: '', kinds: [], query: q, starred: false, limit: 20000 })
+      .then((r) => { if (alive) setHits(new Map(r.map((p, i) => [p.id, { rank: i, match: p.match }]))); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [q, settings.state, refreshDone]);
+
   const visible = useMemo(() => {
-    const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    return items.filter((it) => {
+    let out = items.filter((it) => {
       if (tab && !it.kinds.includes(tab)) return false;
       if (only && !it.reasons.some((r) => r.endsWith(only) || r.includes(only + ' voted') || r === 'Topic: ' + only)) return false;
-      if (words.length) {
-        const t = `${it.policy.title} ${it.policy.number} ${it.policy.agency} ${it.reasons.join(' ')}`.toLowerCase();
-        return words.every((w) => t.includes(w));
-      }
       return true;
     });
-  }, [items, tab, only, q]);
+    if (q.trim() && hits) {
+      out = out.filter((it) => hits.has(it.policy.id))
+        .sort((a, b) => hits.get(a.policy.id)!.rank - hits.get(b.policy.id)!.rank)
+        .map((it) => ({ ...it, policy: { ...it.policy, match: hits.get(it.policy.id)!.match } }));
+    }
+    return out;
+  }, [items, tab, only, q, hits]);
 
   useEffect(() => {
     if (loading) return;

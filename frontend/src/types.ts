@@ -33,6 +33,8 @@ export interface Policy {
   fetchedAt: string;
   locality?: string; // the city, town or county of a local item, or the one a state bill is about
   hearingAt?: string; // when a hearing meets, local time
+  docket?: string; // the docket number a Massachusetts bill was filed under
+  match?: string; // on search results: the passage that matched, the word between  and 
   sponsors?: Sponsor[];
   actions?: Action[]; // oldest first
   votes?: Vote[]; // oldest first
@@ -377,6 +379,17 @@ export interface PolicyDetail {
   policy: Policy;
   stateName: string;
   hasText: boolean;
+}
+
+// A search that names bills by number the app does not have: they are
+// looked up at their source.
+export interface LookupState {
+  query: string;
+  looking?: string[]; // "H.R. 1234"
+  done: boolean;
+  found?: string[];
+  missing?: string[]; // numbers the source does not have
+  error?: string;
 }
 
 export interface RefreshState {

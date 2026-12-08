@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../App';
-import { api } from '../api';
-import { KIND_ORDER, type Policy } from '../types';
+import { api, on } from '../api';
+import { KIND_ORDER, type LookupState, type Policy } from '../types';
 import { Detail } from './Detail';
 import { IconBookmarkFilled } from '../components/Icons';
 import { ago, cls, hearingWhen, kindLabel, shortDate } from '../util';
 import { matchTopics } from '../follow';
 
+
+// How many cards are drawn at a time.
+const PAGE = 150;
 export function FeedView({ saved }: { saved: boolean }) {
   const { settings, stateName, stats, refresh, search, focusPolicy, setFocusPolicy, go, follow } = useApp();
   const [level, setLevel] = useState<'' | 'federal' | 'state' | 'local'>('');
@@ -26,17 +29,39 @@ export function FeedView({ saved }: { saved: boolean }) {
   const refreshDone = refresh && !refresh.running ? refresh.at : '';
   const refreshNew = refresh?.progress?.reduce((n, p) => n + (p.status === 'done' ? p.count : 0), 0) ?? 0;
 
+  // A search that names a federal bill the app does not have looks it up in
+  // Congress; when it is found the search runs again.
+  const [lookup, setLookup] = useState<LookupState | null>(null);
+  const [foundTick, setFoundTick] = useState(0);
+  const qRef = useRef(q);
+  qRef.current = q;
+  useEffect(() => on.lookup((s) => {
+    if (s.query !== qRef.current) return;
+    setLookup(s);
+    if (s.done && (s.found?.length ?? 0) > 0) setFoundTick((n) => n + 1);
+  }), []);
+  useEffect(() => setLookup(null), [q]);
+
   useEffect(() => {
     let alive = true;
-    api.list({ state: settings.state, level, kinds: [], query: q, starred: saved, limit: 400 }).then((r) => {
+    api.list({ state: settings.state, level, kinds: [], query: q, starred: saved, limit: 20000 }).then((r) => {
       if (!alive) return;
       setItems(r);
       setLoading(false);
     });
     return () => { alive = false; };
-  }, [settings.state, level, q, saved, refreshDone, refreshNew, stats.starred]);
+  }, [settings.state, level, q, saved, refreshDone, refreshNew, stats.starred, foundTick]);
+  const looking = lookup && !lookup.done ? lookup.looking ?? [] : [];
+  const missing = lookup?.done ? lookup.missing ?? [] : [];
 
   const visible = useMemo(() => (kinds.length ? items.filter((p) => kinds.includes(p.kind)) : items), [items, kinds]);
+  // Draw the list a part at a time, more as it is scrolled.
+  const [shown, setShown] = useState(PAGE);
+  useEffect(() => setShown(PAGE), [settings.state, level, q, saved, kinds]);
+  const onScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    if (el.scrollTop + el.clientHeight > el.scrollHeight - 800 && shown < visible.length) setShown((n) => n + PAGE);
+  };
 
   // keep the selection valid as the list changes
   useEffect(() => {
@@ -84,7 +109,7 @@ export function FeedView({ saved }: { saved: boolean }) {
               )}
             </div>
           </div>
-          {!saved && level === 'state' && !(settings.openStatesKey ?? '').trim() && settings.sources.openstates !== false && (
+          {!saved && level === 'state' && settings.state !== 'MA' && !(settings.openStatesKey ?? '').trim() && settings.sources.openstates !== false && (
             <div className="feed-hint">
               {st} bills need a free Open States key.
               <button className="linklike" onClick={() => go('sources')}>Set it up</button>
@@ -109,15 +134,30 @@ export function FeedView({ saved }: { saved: boolean }) {
             ))}
           </div>
         )}
-        <div className="cards scroll" ref={listRef}>
+        <div className="cards scroll" ref={listRef} onScroll={onScroll}>
+          {looking.length > 0 && visible.length > 0 && (
+            <div className="feed-hint lookup-hint"><span className="spinner" /> Looking up {looking.join(', ')} in Congress…</div>
+          )}
           {loading ? (
             <div className="empty"><span className="spinner" /></div>
           ) : visible.length === 0 ? (
             <div className="empty">
-              {saved ? 'Save policies with the bookmark button to track them here.' : q ? 'Nothing matches that search.' : refresh?.running ? 'Reading sources…' : 'No policies yet. Press Refresh to check the sources.'}
+              {saved ? 'Save policies with the bookmark button to track them here.'
+                : looking.length > 0 ? <><span className="spinner" /> Looking up {looking.join(', ')} in Congress…</>
+                  : q && missing.length > 0 ? `Nothing matches that search. Congress has no ${missing.join(' or ')} in its records yet.`
+                    : q ? 'Nothing matches that search.' : refresh?.running ? 'Reading sources…' : 'No policies yet. Press Refresh to check the sources.'}
             </div>
           ) : (
-            visible.map((p) => <Card key={p.id} p={p} active={p.id === selected} onClick={() => setSelected(p.id)} />)
+            <>
+              {visible.slice(0, Math.max(shown, visible.findIndex((p) => p.id === selected) + 1)).map((p) => (
+                <Card key={p.id} p={p} active={p.id === selected} onClick={() => setSelected(p.id)} />
+              ))}
+              {shown < visible.length && (
+                <button className="btn small ghost" style={{ margin: '6px auto 14px' }} onClick={() => setShown((n) => n + PAGE)}>
+                  Show more ({visible.length - shown} left)
+                </button>
+              )}
+            </>
           )}
         </div>
       </section>
@@ -149,7 +189,8 @@ export function Card({ p, active, onClick, reasons }: { p: Policy; active: boole
       {reasons && reasons.length > 0 && (
         <div className="reasons">{reasons.slice(0, 4).map((r) => <span key={r}>{r}</span>)}{reasons.length > 4 && <span>+{reasons.length - 4} more</span>}</div>
       )}
-      {(p.summary?.text || p.abstract) && <p>{firstLine(p.summary?.text) || p.abstract}</p>}
+      {p.match ? <p className="match"><Passage text={p.match} /></p>
+        : (p.summary?.text || p.abstract) && <p>{firstLine(p.summary?.text) || p.abstract}</p>}
       <div className="foot">
         {p.number && !p.number.startsWith('FR Doc.') && <span>{p.number}</span>}
         <span>{p.agency.split(' · ')[0]}</span>
@@ -158,6 +199,12 @@ export function Card({ p, active, onClick, reasons }: { p: Policy; active: boole
       {p.starred && <span className="star"><IconBookmarkFilled size={15} /></span>}
     </button>
   );
+}
+
+// A search passage, with the matched words marked.
+export function Passage({ text }: { text: string }) {
+  const parts = text.split(/|/);
+  return <>{parts.map((t, i) => (i % 2 ? <mark key={i}>{t}</mark> : t))}</>;
 }
 
 function firstLine(s?: string) {

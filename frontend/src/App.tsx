@@ -200,7 +200,7 @@ export default function App() {
             {searchable && (
               <div className="search">
                 <IconSearch size={16} />
-                <input className="input" placeholder="Search titles, agencies, bill numbers" value={search}
+                <input className="input" placeholder="Search bills, laws and their text: privacy, H.4267, a sponsor…" value={search}
                   onChange={(e) => setSearch(e.target.value)} />
               </div>
             )}

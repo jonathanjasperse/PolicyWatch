@@ -63,8 +63,15 @@ type Policy struct {
 	// Locality names the city, town or county of a local item, or the one a
 	// state bill is about.
 	Locality string `json:"locality,omitempty"`
+	// Docket is the docket number a Massachusetts bill was filed under
+	// ("SD.1818"), which search also finds it by.
+	Docket string `json:"docket,omitempty"`
 	// HearingAt is when a hearing meets, local time ("2006-01-02T15:04:05").
 	HearingAt string `json:"hearingAt,omitempty"`
+	// Match is set on search results: the passage that matched, when it is
+	// not the title, with the matched word between MatchStart and MatchEnd.
+	// It is not stored.
+	Match string `json:"match,omitempty"`
 	// Sponsors, Actions and Votes are known for some bills: state bills
 	// from Open States or a legislature's own data.
 	Sponsors []Sponsor `json:"sponsors,omitempty"`
@@ -122,14 +129,30 @@ type Store struct {
 	items    map[string]*Policy
 	dirty    bool
 	saveTick *time.Timer
+	sidx     *searchIndex // see search.go
+
+	// bills kept only for search, by set and id; see catalog.go
+	catalog  map[string]map[string]*Policy
+	catByID  map[string]*Policy
+	catAddMu sync.Mutex
+
+	textMu sync.Mutex
+	texts  map[string]bool // names of the cached text files
 }
 
 // OpenStore loads the store from dir.
 func OpenStore(dir string) (*Store, error) {
-	s := &Store{dir: dir, items: map[string]*Policy{}}
+	s := &Store{dir: dir, items: map[string]*Policy{}, sidx: newSearchIndex(),
+		catalog: map[string]map[string]*Policy{}, catByID: map[string]*Policy{}, texts: map[string]bool{}}
 	if err := os.MkdirAll(filepath.Join(dir, "texts"), 0o755); err != nil {
 		return nil, err
 	}
+	if ents, err := os.ReadDir(filepath.Join(dir, "texts")); err == nil {
+		for _, e := range ents {
+			s.texts[e.Name()] = true
+		}
+	}
+	s.loadCatalog()
 	b, err := os.ReadFile(filepath.Join(dir, "policies.json"))
 	if err == nil {
 		var list []*Policy
@@ -200,13 +223,15 @@ func mergeStates(a, b []string) []string {
 	return out
 }
 
-// Get returns a copy of one policy.
+// Get returns a copy of one policy, from the feed or the catalog.
 func (s *Store) Get(id string) (*Policy, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	p, ok := s.items[id]
 	if !ok {
-		return nil, false
+		if p, ok = s.catByID[id]; !ok {
+			return nil, false
+		}
 	}
 	c := *p
 	return &c, true
@@ -216,7 +241,7 @@ func (s *Store) Get(id string) (*Policy, bool) {
 func (s *Store) SetSummary(id string, sum *Summary) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if p, ok := s.items[id]; ok {
+	if p, ok := s.ordinary(id); ok {
 		p.Summary = sum
 		s.markDirty()
 	}
@@ -226,7 +251,7 @@ func (s *Store) SetSummary(id string, sum *Summary) {
 func (s *Store) SetStarred(id string, v bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if p, ok := s.items[id]; ok {
+	if p, ok := s.ordinary(id); ok {
 		p.Starred = v
 		s.markDirty()
 	}
@@ -331,44 +356,49 @@ func (s *Store) List(f Filter) []*Policy {
 	for _, k := range f.Kinds {
 		kinds[k] = true
 	}
-	var cand []*Policy
-	for _, p := range s.items {
+	keep := func(p *Policy) bool {
 		if !p.relevantTo(f.State) {
-			continue
+			return false
 		}
 		if f.Level == "state" {
 			// state view: state items plus federal items tied to the state
 			if !(p.Level == "state" || contains(p.States, f.State)) {
-				continue
+				return false
 			}
 		} else if f.Level == "local" {
 			// local items, and state bills about the user's city or town
 			if p.Level != "local" && p.Locality == "" {
-				continue
+				return false
 			}
 		} else if f.Level == "federal" && p.Level != f.Level {
-			continue
+			return false
 		}
 		if len(kinds) > 0 && !kinds[p.Kind] {
-			continue
+			return false
 		}
-		if f.Starred && !p.Starred {
-			continue
+		return !f.Starred || p.Starred
+	}
+	var cand []*Policy
+	for _, p := range s.items {
+		if keep(p) {
+			cand = append(cand, p)
 		}
-		cand = append(cand, p)
 	}
 	q := strings.TrimSpace(f.Query)
-	var out []*Policy
 	if q != "" {
-		scored := rank(q, cand, func(p *Policy) string {
-			t := p.Title + " " + p.Title + " " + p.Number + " " + p.Agency + " " + p.Abstract + " " + strings.Join(p.Topics, " ")
-			if p.Summary != nil {
-				t += " " + p.Summary.Text
+		// a search also finds every bill in the catalog
+		for id, p := range s.catByID {
+			if _, ok := s.items[id]; !ok && keep(p) {
+				cand = append(cand, p)
 			}
-			return t
-		})
-		for _, sp := range scored {
-			out = append(out, sp)
+		}
+	}
+	var out []*Policy
+	var hits []hit
+	if q != "" {
+		hits = s.search(q, cand)
+		for _, h := range hits {
+			out = append(out, h.p)
 		}
 	} else {
 		out = cand
@@ -385,10 +415,17 @@ func (s *Store) List(f Filter) []*Policy {
 	res := make([]*Policy, len(out))
 	for i, p := range out {
 		c := *p
+		// where the search matched, for the first results
+		if i < passagesShown && i < len(hits) {
+			c.Match = s.passage(p, hits[i].terms)
+		}
 		res[i] = &c
 	}
 	return res
 }
+
+// passagesShown is how many search results carry the passage that matched.
+const passagesShown = 200
 
 func contains(xs []string, x string) bool {
 	for _, v := range xs {
@@ -424,7 +461,23 @@ func (s *Store) Text(id string) (string, bool) {
 
 // SetText caches full text.
 func (s *Store) SetText(id, text string) error {
-	return os.WriteFile(s.textPath(id), []byte(text), 0o644)
+	defer s.sidx.textChanged(id)
+	path := s.textPath(id)
+	err := os.WriteFile(path, []byte(text), 0o644)
+	if err == nil {
+		s.textMu.Lock()
+		s.texts[filepath.Base(path)] = true
+		s.textMu.Unlock()
+	}
+	return err
+}
+
+// hasText reports whether a policy's text may be cached, without opening a
+// file for each of thousands of bills that have none.
+func (s *Store) hasText(id string) bool {
+	s.textMu.Lock()
+	defer s.textMu.Unlock()
+	return s.texts[filepath.Base(s.textPath(id))]
 }
 
 // ---------------------------------------------------------------------------
@@ -438,6 +491,35 @@ func (s *Store) markDirty() {
 	} else {
 		s.saveTick.Reset(2 * time.Second)
 	}
+}
+
+// Meta returns a value kept with the store, such as where a source should
+// resume reading.
+func (s *Store) Meta(key string) string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.readMeta()[key]
+}
+
+// SetMeta keeps a value with the store.
+func (s *Store) SetMeta(key, value string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m := s.readMeta()
+	m[key] = value
+	b, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(s.dir, "meta.json"), b, 0o644)
+}
+
+func (s *Store) readMeta() map[string]string {
+	m := map[string]string{}
+	if b, err := os.ReadFile(filepath.Join(s.dir, "meta.json")); err == nil {
+		_ = json.Unmarshal(b, &m)
+	}
+	return m
 }
 
 // Flush writes the store to disk if it changed.
@@ -496,10 +578,10 @@ var stop = map[string]bool{
 	"me": true, "can": true, "will": true, "would": true, "should": true, "their": true, "its": true,
 }
 
-// Tokens splits text into lower-case search terms.
+// Tokens splits text into lower-case search terms, without accents.
 func Tokens(s string) []string {
 	var out []string
-	f := strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	f := strings.FieldsFunc(fold(strings.ToLower(s)), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
 	for _, w := range f {
 		if len(w) < 2 || stop[w] {
 			continue
@@ -508,6 +590,25 @@ func Tokens(s string) []string {
 	}
 	return out
 }
+
+// fold drops the accents of lower-case letters, so "gomez" finds "Gómez".
+func fold(s string) string {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 {
+			return accents.Replace(s)
+		}
+	}
+	return s
+}
+
+var accents = strings.NewReplacer(
+	"á", "a", "à", "a", "â", "a", "ä", "a", "ã", "a", "å", "a",
+	"é", "e", "è", "e", "ê", "e", "ë", "e",
+	"í", "i", "ì", "i", "î", "i", "ï", "i",
+	"ó", "o", "ò", "o", "ô", "o", "ö", "o", "õ", "o", "ø", "o",
+	"ú", "u", "ù", "u", "û", "u", "ü", "u",
+	"ñ", "n", "ç", "c", "ý", "y", "ÿ", "y",
+)
 
 // stem is a light suffix stripper so "regulations" matches "regulation".
 func stem(w string) string {

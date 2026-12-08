@@ -196,6 +196,51 @@ func capsTitle(s string) string {
 // Jobs
 // ---------------------------------------------------------------------------
 
+// openStatesJob reads every bill of a state that changed since the last
+// read. A read stopped early (the page cap, a limit on requests) picks up
+// where it left off next time.
+func (a *Aggregator) openStatesJob(key string, st policy.State) func(context.Context) ([]*policy.Policy, error) {
+	return func(ctx context.Context) ([]*policy.Policy, error) {
+		metaKey := "openstates-since:" + st.Code
+		now := time.Now()
+		since := now.Add(-osFirstLook)
+		if t, err := time.Parse(time.RFC3339, a.Store.Meta(metaKey)); err == nil {
+			since = t
+		}
+		if since.Before(now.Add(-osLongestLook)) {
+			since = now.Add(-osLongestLook)
+		}
+		items, next, done, err := a.F.openStatesBills(ctx, key, st, since, osPagesPerRun)
+		if err != nil {
+			return nil, err
+		}
+		if done {
+			// a little overlap, for changes recorded late
+			next = maxTime(next, now.Add(-time.Hour))
+			if next.After(now) {
+				next = now
+			}
+		}
+		_ = a.Store.SetMeta(metaKey, next.Format(time.RFC3339))
+		return items, nil
+	}
+}
+
+// How far back Open States is read: on the first run, and at most after the
+// app was closed a long time; and how many pages of 20 one run reads.
+const (
+	osFirstLook   = 30 * 24 * time.Hour
+	osLongestLook = 60 * 24 * time.Hour
+	osPagesPerRun = 40
+)
+
+func maxTime(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
+}
+
 // maJob reads the Legislature's new laws and its committees' hearings.
 func (a *Aggregator) maJob() func(context.Context) ([]*policy.Policy, error) {
 	return func(ctx context.Context) ([]*policy.Policy, error) {
@@ -224,6 +269,7 @@ func (a *Aggregator) maJob() func(context.Context) ([]*policy.Policy, error) {
 		a.saveTexts(htexts)
 
 		out := append(laws, hearings...)
+		out = append(out, a.maNewBills(ctx, now)...)
 		switch {
 		case ctx.Err() != nil && len(out) == 0:
 			return nil, ctx.Err()
@@ -600,4 +646,155 @@ func townKey(s string) string {
 		s = strings.TrimSuffix(s, suf)
 	}
 	return s
+}
+
+// ---------------------------------------------------------------------------
+// Every bill: newly filed ones in the feed, all of them for search
+// ---------------------------------------------------------------------------
+
+// How far back newly filed Massachusetts bills are listed in the feed, and
+// how often the Legislature's list of all bills (about 13 MB) is read.
+const (
+	maNewSince  = 90 * 24 * time.Hour
+	maListEvery = 6 * time.Hour
+)
+
+// maCatalogSet names the catalog set of a General Court's bills.
+func maCatalogSet(court int) string { return fmt.Sprintf("ma-%d", court) }
+
+// maNewBills reads the Legislature's list of every bill and docket of the
+// session. All of them go in the store's catalog, so a search finds any bill;
+// the ones filed recently are returned for the feed. The list has no
+// history, so a bill already read with its history (because it is followed,
+// saved, opened or about the user's town) is left as it is.
+func (a *Aggregator) maNewBills(ctx context.Context, now time.Time) []*policy.Policy {
+	const metaKey = "ma-bills-read"
+	court := MACourt(now)
+	set := maCatalogSet(court)
+	defer a.maPreviousCourt(ctx, court, now)
+	if t, err := time.Parse(time.RFC3339, a.Store.Meta(metaKey)); err == nil && now.Sub(t) < maListEvery && a.Store.CatalogSets()[set] > 0 {
+		return nil
+	}
+	refs, err := a.F.MADocuments(ctx, court)
+	if err != nil || len(refs) == 0 {
+		return nil
+	}
+	_ = a.Store.SetMeta(metaKey, now.Format(time.RFC3339))
+	var all, out []*policy.Policy
+	for _, r := range refs {
+		p := maListedBill(r, court)
+		if p == nil {
+			continue
+		}
+		all = append(all, p)
+		if !maRecent(p, now) {
+			continue
+		}
+		if old, ok := a.Store.Get(p.ID); ok && len(old.Actions) > 0 {
+			continue
+		}
+		c := *p // the feed item is apart from the catalog bill
+		out = append(out, &c)
+	}
+	_ = a.Store.SetCatalog(set, all)
+	a.Store.WarmSearch()
+	return out
+}
+
+// maKeepPrevious is how long into a new General Court the bills of the last
+// one stay searchable: through June, while most of them are filed again
+// under new numbers.
+func maKeepPrevious(court int, now time.Time) bool {
+	y := 2025 + 2*(court-194) // the year the court was sworn in
+	return now.Before(time.Date(y, time.July, 1, 0, 0, 0, 0, time.Local))
+}
+
+// maPreviousCourt keeps the last General Court's bills searchable early in a
+// new one, reading them once (they no longer change), and lets older courts'
+// bills go.
+func (a *Aggregator) maPreviousCourt(ctx context.Context, court int, now time.Time) {
+	prev := maCatalogSet(court - 1)
+	keep := maKeepPrevious(court, now)
+	for set := range a.Store.CatalogSets() {
+		if strings.HasPrefix(set, "ma-") && set != maCatalogSet(court) && (set != prev || !keep) {
+			a.Store.DropCatalog(set)
+		}
+	}
+	if !keep || a.Store.CatalogSets()[prev] > 0 || ctx.Err() != nil {
+		return
+	}
+	refs, err := a.F.MADocuments(ctx, court-1)
+	if err != nil || len(refs) == 0 {
+		return
+	}
+	var all []*policy.Policy
+	for _, r := range refs {
+		if p := maListedBill(r, court-1); p != nil {
+			all = append(all, p)
+		}
+	}
+	_ = a.Store.SetCatalog(prev, all)
+	a.Store.WarmSearch()
+}
+
+// MADocuments returns every bill and docket of a General Court.
+func (f *Fetcher) MADocuments(ctx context.Context, court int) ([]maBillRef, error) {
+	var refs []maBillRef
+	err := f.maGet(ctx, fmt.Sprintf("/GeneralCourts/%d/Documents", court), &refs)
+	return refs, err
+}
+
+// maRecent reports a bill filed recently enough for the feed.
+func maRecent(p *policy.Policy, now time.Time) bool {
+	return !p.Published.IsZero() && !p.Published.Before(now.Add(-maNewSince))
+}
+
+// maListedBill makes an item of a bill or docket in the Legislature's list
+// of all bills: its number, title, sponsors and the day it was filed (when
+// the list gives a sponsor's date), or nil when it has no number or title.
+func maListedBill(r maBillRef, court int) *policy.Policy {
+	n := r.number()
+	title := strings.Join(strings.Fields(r.Title), " ")
+	if n == "" || title == "" {
+		return nil
+	}
+	if r.GeneralCourtNumber > 0 {
+		court = r.GeneralCourtNumber
+	}
+	p := &policy.Policy{
+		ID:         maID(court, n),
+		Source:     "malegislature",
+		SourceName: maSourceName,
+		Level:      "state",
+		State:      "MA",
+		Kind:       policy.KindBill,
+		Number:     maPretty(n),
+		Title:      title,
+		Agency:     fmt.Sprintf("%s · %s General Court", maSourceName, ordinalN(court)),
+		URL:        fmt.Sprintf("https://malegislature.gov/Bills/%d/%s", court, n),
+		FetchedAt:  time.Now(),
+	}
+	if r.DocketNumber != "" && r.DocketNumber != n {
+		p.Docket = maPretty(r.DocketNumber)
+	}
+	if r.PrimarySponsor != nil {
+		if filed := hearingTime(r.PrimarySponsor.ResponseDate); !filed.IsZero() {
+			day := time.Date(filed.Year(), filed.Month(), filed.Day(), 0, 0, 0, 0, time.UTC)
+			p.Status = "Filed " + filed.Format("January 2, 2006")
+			p.Published, p.Updated = day, day
+		}
+	}
+	seen := map[string]bool{}
+	add := func(x *maPerson, primary bool) {
+		if x == nil || x.Name == "" || seen[x.ID] {
+			return
+		}
+		seen[x.ID] = true
+		p.Sponsors = append(p.Sponsors, policy.Sponsor{Name: x.Name, PersonID: "ma:" + x.ID, Primary: primary})
+	}
+	add(r.PrimarySponsor, true)
+	for i := range r.Cosponsors {
+		add(&r.Cosponsors[i], false)
+	}
+	return p
 }

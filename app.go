@@ -53,6 +53,10 @@ type App struct {
 	lookup         *reps.Result
 	dlCancel       context.CancelFunc
 	initErr        error
+	// bills whose history was read when they were opened
+	billReads map[string]time.Time
+	// counts searches, so a lookup for one the user typed past is dropped
+	lookupGen int
 
 	fitOnce sync.Once // fits the window to the screen once the page first loads
 }
@@ -87,6 +91,7 @@ func (a *App) init() error {
 		return err
 	}
 	a.store.Prune(400 * 24 * time.Hour)
+	go a.store.WarmSearch()
 	a.agg = sources.NewAggregator(a.store)
 	a.reps = reps.New(a.agg.F, filepath.Join(dir, "cache"))
 	a.agg.MANames = a.reps.MANames
@@ -248,15 +253,82 @@ func (a *App) ListPolicies(f policy.Filter) []*policy.Policy {
 	if f.State == "" {
 		f.State = a.cfg.Get().State
 	}
-	if f.Limit <= 0 || f.Limit > 500 {
-		f.Limit = 300
+	// every item the feed has; the list is drawn a part at a time
+	if f.Limit <= 0 || f.Limit > 20000 {
+		f.Limit = 20000
+	}
+	// a search can match thousands of bills; the best ones are enough
+	if strings.TrimSpace(f.Query) != "" && f.Limit > maxSearchResults {
+		f.Limit = maxSearchResults
 	}
 	ps := a.store.List(f)
 	for i, p := range ps {
 		ps[i] = p.Brief()
 	}
+	if strings.TrimSpace(f.Query) != "" {
+		a.lookUpNumbers(f.Query)
+	}
 	return ps
 }
+
+// LookupState is sent with "lookup" events while bills a search names by
+// number are looked up at their source.
+type LookupState struct {
+	Query   string   `json:"query"`
+	Looking []string `json:"looking,omitempty"` // "H.R. 1234"
+	Done    bool     `json:"done"`
+	Found   []string `json:"found,omitempty"`
+	Missing []string `json:"missing,omitempty"` // numbers the source does not have
+	Error   string   `json:"error,omitempty"`
+}
+
+// lookupPause is how long a search must stay as it is before the bills it
+// names are looked up, so typing "H.R. 1234" does not look up H.R. 1, 12
+// and 123 on the way.
+const lookupPause = 700 * time.Millisecond
+
+// lookUpNumbers looks up the federal bills a search names by number that the
+// app does not have, once the user stops typing. Those found join the
+// search; a "lookup" event reports progress.
+func (a *App) lookUpNumbers(query string) {
+	a.mu.Lock()
+	a.lookupGen++
+	gen := a.lookupGen
+	a.mu.Unlock()
+	refs := sources.FederalRefs(query, time.Now())
+	if len(refs) == 0 {
+		return
+	}
+	go func() {
+		time.Sleep(lookupPause)
+		a.mu.Lock()
+		later := gen != a.lookupGen
+		a.mu.Unlock()
+		if later {
+			return
+		}
+		todo := a.agg.FederalToLookUp(refs)
+		if len(todo) == 0 {
+			return
+		}
+		var labels []string
+		for _, r := range todo {
+			labels = append(labels, r.Label())
+		}
+		a.emit("lookup", LookupState{Query: query, Looking: labels})
+		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		defer cancel()
+		found, missing, err := a.agg.LookUpFederal(ctx, todo)
+		st := LookupState{Query: query, Done: true, Found: found, Missing: missing}
+		if err != nil {
+			st.Error = err.Error()
+		}
+		a.emit("lookup", st)
+	}()
+}
+
+// maxSearchResults is how many search results the feed gets.
+const maxSearchResults = 2000
 
 // PolicyDetail is one policy with extra context.
 type PolicyDetail struct {
@@ -272,7 +344,55 @@ func (a *App) GetPolicy(id string) (*PolicyDetail, error) {
 		return nil, errors.New("not found")
 	}
 	_, has := a.store.Text(id)
+	a.readBillHistory(p)
 	return &PolicyDetail{Policy: p, StateName: policy.StateName(p.State), HasText: has}, nil
+}
+
+// readBillHistory reads a bill's record again when it is opened, in the
+// background, once an hour at most: the history and roll calls of a
+// Massachusetts bill that has none yet, such as one found among all the
+// session's bills, and the sponsors, history and summary of a federal bill.
+// A "policy" event says when it is read.
+func (a *App) readBillHistory(p *policy.Policy) {
+	_, federal := sources.ParseFederalID(p.ID)
+	if federal {
+		if len(p.Actions) > 0 && time.Since(p.FetchedAt) < time.Hour {
+			return // just read
+		}
+	} else if p.Source != "malegislature" || p.Kind != policy.KindBill || len(p.Actions) > 0 {
+		return
+	}
+	a.mu.Lock()
+	if a.billReads == nil {
+		a.billReads = map[string]time.Time{}
+	}
+	if t, ok := a.billReads[p.ID]; ok && time.Since(t) < time.Hour {
+		a.mu.Unlock()
+		return
+	}
+	a.billReads[p.ID] = time.Now()
+	a.mu.Unlock()
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		defer cancel()
+		read := a.agg.ReadMABill
+		if federal {
+			read = a.agg.ReadFederalBill
+		}
+		np, err := read(ctx, p.ID)
+		if err != nil {
+			return
+		}
+		if len(np.Actions) == 0 {
+			// nothing has happened to it yet: it is as new as the day it was filed
+			np.Published, np.Updated = p.Published, p.Updated
+			if np.Status == "" {
+				np.Status = p.Status
+			}
+		}
+		a.store.Upsert([]*policy.Policy{np})
+		a.emit("policy", np.ID)
+	}()
 }
 
 // SetStarred saves or unsaves a policy.
@@ -377,7 +497,8 @@ func (a *App) refreshLoop() {
 		time.Sleep(4 * time.Second)
 		_ = a.Refresh()
 	}
-	t := time.NewTicker(2 * time.Hour)
+	// check the sources every 20 minutes while the app is open
+	t := time.NewTicker(20 * time.Minute)
 	defer t.Stop()
 	for {
 		select {

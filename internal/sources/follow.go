@@ -96,6 +96,20 @@ func (a *Aggregator) followJob(s config.Settings) func(context.Context) ([]*poli
 	}
 }
 
+// ReadMABill reads a Massachusetts bill, with its history and latest roll
+// calls, by the id the app gives it ("ma:194:H4267").
+func (a *Aggregator) ReadMABill(ctx context.Context, id string) (*policy.Policy, error) {
+	court, num, ok := splitMAID(id)
+	if !ok {
+		return nil, errors.New("not a Massachusetts bill")
+	}
+	var names func(string) string
+	if a.MANames != nil {
+		names = a.MANames(ctx)
+	}
+	return a.F.MABill(ctx, court, num, names)
+}
+
 func splitMAID(id string) (int, string, bool) {
 	parts := strings.SplitN(id, ":", 3)
 	if len(parts) != 3 || parts[0] != "ma" {

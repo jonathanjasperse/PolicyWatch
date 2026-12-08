@@ -51,6 +51,13 @@ func maServer(t *testing.T, hits map[string]int) *Fetcher {
 			id := strings.TrimPrefix(r.URL.Path, "/api/Hearings/")
 			day := ("0" + id)[len(id)-1:]
 			w.Write([]byte(`{"EventId":` + id + `,"Name":"Joint Committee on Ways and Means","Status":"Completed","EventDate":"2026-10-` + day + `T10:00:00","HearingHost":{"CommitteeCode":"J39"}}`))
+		case "/api/GeneralCourts/194/Documents":
+			w.Write([]byte(`[
+				{"BillNumber":"S118","DocketNumber":"SD1818","Title":"An Act lifting kids out of deep poverty","PrimarySponsor":{"Id":"SND0","Name":"Sal N. DiDomenico","ResponseDate":"2025-01-08T10:00:00"},"Cosponsors":[{"Id":"SND0","Name":"Sal N. DiDomenico","ResponseDate":"2025-01-08T10:00:00"}],"GeneralCourtNumber":194},
+				{"BillNumber":"H214","DocketNumber":"HD1353","Title":"An Act to lift kids out of deep poverty","PrimarySponsor":{"Id":"MCD1","Name":"Marjorie C. Decker","ResponseDate":"2025-01-14T10:00:00"},"GeneralCourtNumber":194},
+				{"BillNumber":"S2619","DocketNumber":null,"Title":"An Act establishing the Massachusetts data privacy act","PrimarySponsor":null,"GeneralCourtNumber":194},
+				{"BillNumber":"S3313","DocketNumber":"SD4100","Title":"An Act relative to snow removal","PrimarySponsor":{"Id":"CSC0","Name":"Cynthia Stone Creem","ResponseDate":"2026-12-03T11:04:33.787"},"GeneralCourtNumber":194},
+				{"BillNumber":null,"DocketNumber":"","Title":"","GeneralCourtNumber":194}]`))
 		case "/api/Documents/SupportedCities":
 			w.Write([]byte(`["Acton","Newton","Yarmouth"]`))
 		case "/api/Cities/Newton/Documents":
@@ -265,4 +272,13 @@ func TestLiveMALegislature(t *testing.T) {
 	}
 	local := store.List(policy.Filter{State: "MA", Level: "local", Limit: 100})
 	t.Logf("in the Local tab: %d", len(local))
+
+	// every bill of the session can be found, by number or by words
+	sets := store.CatalogSets()
+	if n := sets[maCatalogSet(MACourt(time.Now()))]; n < 1000 {
+		t.Errorf("catalog sets = %v", sets)
+	}
+	if r := store.List(policy.Filter{State: "MA", Query: "S.1", Limit: 5}); len(r) != 1 || !strings.HasSuffix(r[0].ID, ":S1") {
+		t.Errorf("S.1 finds %d results", len(r))
+	}
 }

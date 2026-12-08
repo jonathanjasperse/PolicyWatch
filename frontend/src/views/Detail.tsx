@@ -37,7 +37,12 @@ export function Detail({ id, onUpdated }: { id: string | null; onUpdated: (p: Po
     const conv = policyChats.get(id);
     if (conv) api.conversation(conv).then((c) => alive && setTurns(c.turns ?? [])).catch(() => {});
     scrollRef.current?.scrollTo({ top: 0 });
-    return () => { alive = false; };
+    // a bill found by search gets its history a moment after it is opened
+    const off = on.policy((pid) => {
+      if (pid !== id) return;
+      api.policy(id).then((d) => { if (alive) { setP(d.policy); onUpdated(d.policy); } }).catch(() => {});
+    });
+    return () => { alive = false; off(); };
   }, [id]);
 
   useEffect(() => {
@@ -143,6 +148,7 @@ export function Detail({ id, onUpdated }: { id: string | null; onUpdated: (p: Po
 
         <dl className="meta-grid">
           {p.number && <><dt>Identifier</dt><dd className="mono">{p.number}</dd></>}
+          {p.docket && <><dt>Docket</dt><dd className="mono">{p.docket}</dd></>}
           {p.agency && <><dt>Issued by</dt><dd>{p.agency}</dd></>}
           {p.hearingAt && <><dt>Hearing</dt><dd>{hearingWhen(p.hearingAt, true)}</dd></>}
           {p.status && <><dt>Status</dt><dd>{p.status}</dd></>}

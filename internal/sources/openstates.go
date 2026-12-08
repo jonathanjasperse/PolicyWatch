@@ -13,7 +13,7 @@ import (
 	"policywatchai/internal/policy"
 )
 
-const openStatesAPI = "https://v3.openstates.org"
+var openStatesAPI = "https://v3.openstates.org" // a var so tests can serve it
 
 // ErrNoKey is returned by sources that need an API key the user has not set.
 var ErrNoKey = errors.New("needs a free Open States API key")
@@ -136,13 +136,17 @@ func (f *Fetcher) CheckOpenStatesKey(ctx context.Context, key string) error {
 	return nil
 }
 
-// openStatesBills returns recently updated bills in a state legislature.
-func (f *Fetcher) openStatesBills(ctx context.Context, key string, st policy.State) ([]*policy.Policy, error) {
-	var out []*policy.Policy
-	for page := 1; page <= 2; page++ {
+// openStatesBills returns every bill in a state legislature updated since a
+// time, oldest change first, reading at most maxPages pages of 20. next is
+// where the following read should start: the latest change read, or since
+// when nothing was read. done reports that every page was read.
+func (f *Fetcher) openStatesBills(ctx context.Context, key string, st policy.State, since time.Time, maxPages int) (out []*policy.Policy, next time.Time, done bool, err error) {
+	next = since
+	for page := 1; page <= maxPages; page++ {
 		q := url.Values{}
 		q.Set("jurisdiction", OpenStatesJurisdiction(st.Code))
-		q.Set("sort", "updated_desc")
+		q.Set("sort", "updated_asc")
+		q.Set("updated_since", since.UTC().Format("2006-01-02T15:04:05"))
 		q.Set("per_page", "20")
 		q.Set("page", itoa(page))
 		for _, inc := range osIncludes {
@@ -154,20 +158,24 @@ func (f *Fetcher) openStatesBills(ctx context.Context, key string, st policy.Sta
 				MaxPage int `json:"max_page"`
 			} `json:"pagination"`
 		}
-		if err := f.openStatesGet(ctx, key, "/bills", q, &r); err != nil {
+		if gerr := f.openStatesGet(ctx, key, "/bills", q, &r); gerr != nil {
 			if len(out) > 0 {
-				break
+				return out, next, false, nil // keep what was read; go on next time
 			}
-			return nil, err
+			return nil, since, false, gerr
 		}
 		for _, b := range r.Results {
-			out = append(out, b.toPolicy(st))
+			p := b.toPolicy(st)
+			out = append(out, p)
+			if t := parseDate(b.UpdatedAt); t.After(next) {
+				next = t
+			}
 		}
-		if page >= r.Pagination.MaxPage {
-			break
+		if page >= r.Pagination.MaxPage || len(r.Results) == 0 {
+			return out, next, true, nil
 		}
 	}
-	return out, nil
+	return out, next, false, nil
 }
 
 func (b *osBill) toPolicy(st policy.State) *policy.Policy {

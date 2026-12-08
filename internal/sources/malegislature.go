@@ -209,6 +209,9 @@ func (f *Fetcher) MABill(ctx context.Context, court int, number string, names fu
 		URL:        fmt.Sprintf("https://malegislature.gov/Bills/%d/%s", court, num),
 		FetchedAt:  time.Now(),
 	}
+	if num != d.DocketNumber && d.DocketNumber != "" {
+		p.Docket = maPretty(d.DocketNumber)
+	}
 	if d.LegislationTypeName != "" && !strings.EqualFold(d.LegislationTypeName, "Bill") {
 		p.Status = d.LegislationTypeName
 	}

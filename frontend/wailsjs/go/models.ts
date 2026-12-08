@@ -863,7 +863,9 @@ export namespace policy {
 	    // Go type: time
 	    fetchedAt: any;
 	    locality?: string;
+	    docket?: string;
 	    hearingAt?: string;
+	    match?: string;
 	    sponsors?: Sponsor[];
 	    actions?: Action[];
 	    votes?: Vote[];
@@ -897,7 +899,9 @@ export namespace policy {
 	        this.starred = source["starred"];
 	        this.fetchedAt = this.convertValues(source["fetchedAt"], null);
 	        this.locality = source["locality"];
+	        this.docket = source["docket"];
 	        this.hearingAt = source["hearingAt"];
+	        this.match = source["match"];
 	        this.sponsors = this.convertValues(source["sponsors"], Sponsor);
 	        this.actions = this.convertValues(source["actions"], Action);
 	        this.votes = this.convertValues(source["votes"], Vote);

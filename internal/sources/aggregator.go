@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -49,7 +50,7 @@ func BuiltIn(state string) []Info {
 	if st.Code == "MA" {
 		// before the Open States entry, which needs a key
 		ma := Info{ID: "malegislature", Name: "Massachusetts Legislature", Level: "state", Homepage: "https://malegislature.gov",
-			Description: "From the Legislature's own site: new laws with their full text, committee hearings coming up and the bills on them, and bills about your city or town (found from the address under Representatives). No key needed.",
+			Description: "From the Legislature's own site: new laws with their full text, committee hearings coming up and the bills on them, newly filed bills, and bills about your city or town (found from the address under Representatives). Search finds every bill and docket of the session. No key needed.",
 			Available:   true}
 		list = append(list[:4], append([]Info{ma}, list[4:]...)...)
 	}
@@ -87,7 +88,22 @@ type Aggregator struct {
 	// maSkip holds the dates of Massachusetts events that are not committee
 	// hearings, so they are not read again.
 	maSkip map[int]time.Time
+	// refused holds sources a site turned away, and when to ask again
+	refused map[string]refusal
+	// missing holds federal bill numbers Congress did not have, by id, and
+	// when that was found
+	missing map[string]time.Time
 }
+
+// refusal is a site turning a source away.
+type refusal struct {
+	until time.Time
+	msg   string
+}
+
+// refusedWait is how long a source a site turned away is left alone. Asking
+// again every few minutes would not help and could prolong a block.
+const refusedWait = 3 * time.Hour
 
 // NewAggregator creates an aggregator.
 func NewAggregator(store *policy.Store) *Aggregator {
@@ -138,10 +154,7 @@ func (a *Aggregator) jobs(s config.Settings) []job {
 		}
 	}
 	if st.Code != "" && on("openstates") {
-		key := s.OpenStatesKey
-		js = append(js, job{"openstates", st.Name + " legislature", func(ctx context.Context) ([]*policy.Policy, error) {
-			return a.F.openStatesBills(ctx, key, st)
-		}})
+		js = append(js, job{"openstates", st.Name + " legislature", a.openStatesJob(s.OpenStatesKey, st)})
 	}
 	if _, ok := GovernorFeeds[st.Code]; ok && on("governor") {
 		js = append(js, job{"governor", "Governor's newsroom", func(ctx context.Context) ([]*policy.Policy, error) {
@@ -214,6 +227,16 @@ func (a *Aggregator) run(ctx context.Context, js []job, onProgress func(Progress
 		}
 	}
 	for i, j := range js {
+		key := j.id + "|" + j.name
+		a.mu.Lock()
+		r, waiting := a.refused[key]
+		a.mu.Unlock()
+		if waiting && time.Now().Before(r.until) {
+			results[i] = Progress{Source: j.id, Name: j.name, Status: "skipped",
+				Error: r.msg + " Policy Watch asks again after " + r.until.Format("3:04 PM") + "."}
+			report(results[i])
+			continue
+		}
 		wg.Add(1)
 		go func(i int, j job) {
 			defer wg.Done()
@@ -221,6 +244,18 @@ func (a *Aggregator) run(ctx context.Context, js []job, onProgress func(Progress
 			report(Progress{Source: j.id, Name: j.name, Status: "running"})
 			items, err := j.run(ctx)
 			p := Progress{Source: j.id, Name: j.name, TookMs: time.Since(t0).Milliseconds()}
+			var he *HTTPError
+			refused := errors.As(err, &he) && he.Refused()
+			a.mu.Lock()
+			if refused {
+				if a.refused == nil {
+					a.refused = map[string]refusal{}
+				}
+				a.refused[key] = refusal{until: time.Now().Add(refusedWait), msg: friendlyError(err)}
+			} else if err == nil {
+				delete(a.refused, key)
+			}
+			a.mu.Unlock()
 			switch {
 			case errors.Is(err, ErrNoKey):
 				p.Status, p.Error = "skipped", err.Error()
@@ -262,6 +297,19 @@ func friendlyError(err error) string {
 		return "timed out"
 	case strings.Contains(msg, "no such host"):
 		return "offline or site unreachable"
+	}
+	var he *HTTPError
+	if errors.As(err, &he) {
+		switch {
+		case he.Code == 429:
+			return he.Host + " asked for fewer requests (HTTP 429)."
+		case he.Refused():
+			return he.Host + " is refusing requests right now (HTTP " + strconv.Itoa(he.Code) + ", access denied). This is the site's choice, not a setting in Policy Watch."
+		case he.Code == 404:
+			return he.Host + " has no such page (HTTP 404)."
+		case he.Code >= 500:
+			return he.Host + " is having trouble (HTTP " + strconv.Itoa(he.Code) + "). It usually passes."
+		}
 	}
 	return msg
 }

@@ -35,7 +35,7 @@ func NewFetcher() *Fetcher {
 	return &Fetcher{
 		client:   &http.Client{Timeout: 30 * time.Second},
 		minGap:   700 * time.Millisecond,
-		maxBytes: 12 << 20,
+		maxBytes: 32 << 20, // the Massachusetts list of all bills is about 13 MB
 		last:     map[string]time.Time{},
 		robots:   map[string]*robotsRules{},
 	}
@@ -106,7 +106,7 @@ func (f *Fetcher) get(ctx context.Context, rawURL string, headers map[string]str
 		}
 		switch {
 		case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500:
-			lastErr = fmt.Errorf("%s: HTTP %d", u.Host, resp.StatusCode)
+			lastErr = &HTTPError{Host: u.Host, Code: resp.StatusCode}
 			delay := time.Duration(2*(attempt+1)) * time.Second
 			select {
 			case <-time.After(delay):
@@ -115,11 +115,25 @@ func (f *Fetcher) get(ctx context.Context, rawURL string, headers map[string]str
 			}
 			continue
 		case resp.StatusCode >= 400:
-			return nil, fmt.Errorf("%s: HTTP %d", u.Host, resp.StatusCode)
+			return nil, &HTTPError{Host: u.Host, Code: resp.StatusCode}
 		}
 		return body, nil
 	}
 	return nil, lastErr
+}
+
+// HTTPError is a site's answer other than success.
+type HTTPError struct {
+	Host string
+	Code int
+}
+
+func (e *HTTPError) Error() string { return fmt.Sprintf("%s: HTTP %d", e.Host, e.Code) }
+
+// Refused reports that the site turned the app away (access denied, or too
+// many requests) rather than failed: asking again soon will not help.
+func (e *HTTPError) Refused() bool {
+	return e.Code == http.StatusUnauthorized || e.Code == http.StatusForbidden || e.Code == http.StatusTooManyRequests
 }
 
 func (f *Fetcher) wait(ctx context.Context, host string) error {

@@ -4,7 +4,7 @@ import * as Go from '../wailsjs/go/main/App';
 import { EventsOn } from '../wailsjs/runtime/runtime';
 import type {
   Bootstrap, CommitteeSeat, Conversation, Feed, Filter, Follow, FollowItem, GenEvent, KeyCheck, LegislatorBill,
-  LetterDraft, LetterRequest, Local, MailMessage, ModelStatus, Official, Policy, PolicyDetail, Profile,
+  LetterDraft, LetterRequest, Local, LookupState, MailMessage, ModelStatus, Official, Policy, PolicyDetail, Profile,
   RefreshState, RepsResult, Settings, SourceInfo, SourceProgress, Stats, Summary, Topic, Turn,
 } from './types';
 
@@ -68,6 +68,10 @@ export const on = {
   stats: (fn: (s: Stats) => void) => EventsOn('stats', fn),
   token: (fn: (e: GenEvent) => void) => EventsOn('gen:token', fn),
   prefill: (fn: (e: GenEvent) => void) => EventsOn('gen:prefill', fn),
+  // a policy was read again, such as a bill's history after it was opened
+  policy: (fn: (id: string) => void) => EventsOn('policy', fn),
+  // bills a search names by number, looked up at their source
+  lookup: (fn: (s: LookupState) => void) => EventsOn('lookup', fn),
 };
 
 export function errorText(e: unknown): string {
