@@ -23,22 +23,21 @@ The portable numbers come from an x86 CPU. Apple Silicon's 64-bit multipliers an
 
 ## Building
 
-### Windows installer, from VS Code
+### Windows installer
 
 You need [Go](https://go.dev/dl/) 1.26 or newer, [Node.js](https://nodejs.org/) 22 or newer, and NSIS 3 (`winget install NSIS.NSIS`). The build script installs the Wails CLI (v2.17.1) if it is missing.
 
-1. Open this folder in VS Code.
-2. **Terminal → Run Build Task** (Ctrl+Shift+B), which runs **Build Windows installer (dist)**.
+Double-click **build.bat** in this folder, or run it from a terminal. The window stays open at the end when you double-click it. In VS Code, **Terminal → Run Build Task** (Ctrl+Shift+B) runs the same build.
 
 The installer is written to `dist\PolicyWatch-<version>-windows-setup.exe` (about 8 MB) next to a `.sha256` file. It leaves the model out: the app offers to download it (1.3 GB) the first time it is needed.
 
-The same build from a terminal:
+From a terminal, options go after it, such as a beta label:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\build-windows.ps1
+.\build.bat -Prerelease beta.3
 ```
 
-Add `-WithModel` (or run the task **Build Windows installer with the model**) for a 1.3 GB installer, `...-windows-setup-with-model.exe`, that works offline from the first run. That build downloads the model into `models\` and checks its SHA-256; later builds reuse it.
+`build.bat` runs `scripts\build-windows.ps1`, whose options are listed at its top. Add `-WithModel` (or run the task **Build Windows installer with the model**) for a 1.3 GB installer, `...-windows-setup-with-model.exe`, that works offline from the first run. That build downloads the model into `models\` and checks its SHA-256; later builds reuse it.
 
 The installer puts the app (and the model, in a `-WithModel` build) in `Program Files\The Digital Commons Project\Policy Watch`, adds Start menu and desktop shortcuts, and installs the WebView2 runtime if Windows lacks it. Uninstalling removes the app and any bundled model and keeps your settings.
 

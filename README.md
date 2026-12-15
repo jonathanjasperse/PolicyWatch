@@ -73,7 +73,7 @@ The app reads each site slowly, one request at a time, and follows each site's r
 
 The app is written in Go and React, and the AI engine lives in `internal/llm`.
 
-- **Build an installer:** run the **Build Windows installer (dist)** task in VS Code, or run the macOS workflow on GitHub. Windows needs [Go](https://go.dev/dl/) 1.26 or newer, [Node.js](https://nodejs.org/) 22 or newer, and NSIS 3.
+- **Build an installer:** double-click `build.bat` for the Windows installer in `dist`, or run the macOS workflow on GitHub. Windows needs [Go](https://go.dev/dl/) 1.26 or newer, [Node.js](https://nodejs.org/) 22 or newer, and NSIS 3.
 - **Tests:** `go test ./internal/...`
 - **Everything else:** the model engine, code signing, development tasks and project layout are in [BUILDING.md](BUILDING.md).
 
